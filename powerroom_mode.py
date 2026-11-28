@@ -4,6 +4,7 @@ import game_framework
 import game_world
 from background import Background, WALL, OBJECT
 from collision import draw_bb, push_out_offset
+from generator import Generator
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
 from power_switch import PowerSwitch, PowerOverlay
@@ -76,7 +77,7 @@ def obstacle_bbs():
 def init():
     global background, kai, hud, junction, left_coil, right_coil, switches, shutter, exit_door
     global cable, shutter_light, left_coil_light, right_coil_light, left_power_lamp, right_power_lamp, power_button
-    global overlays
+    global overlays, generator
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, POWERROOM_IMAGE, None, POWERROOM_OBSTACLES)
     junction = PowerSwitch(background, *SWITCH_JUNCTION)
@@ -94,6 +95,7 @@ def init():
     power_button = PowerOverlay(background, *POWER_BUTTON_OVERLAY)
     overlays = [cable, shutter_light, left_coil_light, right_coil_light,
                 left_power_lamp, right_power_lamp, power_button]
+    generator = Generator(background)  # 가운데 발전기: 테슬라 코일이 모두 켜지면 전기가 흐름
     update_obstacles()
     game_world.hittables = []
     hud = ElementHud()
@@ -137,7 +139,7 @@ def update(frame_time):
     if shutter.is_open():
         shutter_light.turn_on()
     # 테슬라 코일을 켤 때마다 그 위 등과 '전력' 등이 하나씩 녹색이 되고(왼쪽 코일 -> 왼쪽 등, 오른쪽 코일 -> 오른쪽 등),
-    # 둘 다 켜지면 문 옆 버튼도 녹색이 되며 수용액 회로실 문이 열림
+    # 둘 다 켜지면 가운데 발전기에 전기가 흐르고, 문 옆 버튼도 녹색이 되며 수용액 회로실 문이 열림
     if left_coil.is_on():
         left_coil_light.turn_on()
         left_power_lamp.turn_on()
@@ -146,7 +148,9 @@ def update(frame_time):
         right_power_lamp.turn_on()
     if left_coil.is_on() and right_coil.is_on():
         power_button.turn_on()
+        generator.turn_on()
         exit_door.open()
+    generator.update(frame_time)
     shutter.update(frame_time)
     exit_door.update(frame_time)
     update_obstacles()
@@ -168,6 +172,7 @@ def draw():
         switch.draw()  # 켜진 스위치의 스파크
     for overlay in overlays:
         overlay.draw()  # 전기가 들어온 전선과 녹색으로 바뀐 등
+    generator.draw()    # 전기가 흐르는 발전기
     kai.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
