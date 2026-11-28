@@ -6,6 +6,9 @@ from background import Background, WALL, OBJECT
 from collision import draw_bb, push_out_offset
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
+from power_switch import PowerSwitch, PowerOverlay
+from shutter import Shutter
+from sliding_door import SlidingDoor
 
 # 발전실(powerroom_bg.png): 스테이지 2의 킹랫 방에서 발전실 문으로 들어오면 나오는 단계
 POWERROOM_IMAGE = 'sprite_sheet/sprite_sheet_bg/powerroom_bg.png'
@@ -16,20 +19,34 @@ POWERROOM_OBSTACLES = [
     (0, 705, 1024, 768, WALL),   # 아래 (오른쪽 아래 입구 포함)
     (0, 0, 64, 768, WALL),       # 왼쪽
     (960, 0, 1024, 768, WALL),   # 오른쪽
-    # 가운데 '고압 구역' 칸막이 벽과 닫힌 셔터: 방을 위아래로 나눔
-    (64, 382, 960, 448, WALL),
-    # 위쪽 구역
-    (130, 135, 190, 190, OBJECT),  # 왼쪽 테슬라 코일
+    # 가운데 '고압 구역' 칸막이 벽: 방을 위아래로 나눔. 가운데 셔터 자리(x 385~512)는 shutter.py가 맡음
+    (64, 382, 385, 448, WALL),
+    (512, 382, 960, 448, WALL),
+    # 위쪽 구역 (테슬라 코일 두 개는 전기 스위치라서 아래 SWITCH_*에서 따로 만듦)
     (325, 135, 570, 188, OBJECT),  # 가운데 발전기
-    (645, 135, 702, 190, OBJECT),  # 오른쪽 테슬라 코일
     (195, 205, 318, 318, OBJECT),  # 왼쪽 축전기
     (708, 205, 828, 318, OBJECT),  # 오른쪽 축전기
     # 아래쪽 구역
     (130, 470, 252, 578, OBJECT),  # 왼쪽 변압기
     (643, 470, 765, 578, OBJECT),  # 오른쪽 변압기
-    (84, 638, 112, 695, OBJECT),   # 왼쪽 아래 배전함
     (498, 646, 556, 670, OBJECT),  # 아래쪽 가운데 받침대
 ]
+# 전기 스위치: 전기 공격에 맞으면 켜짐. (장치 바닥 면적 (left, top, right, bottom), 스파크가 튈 자리 (x, y))
+# 왼쪽 아래 배전함을 켜면 가운데 셔터가 열리고, 위쪽 테슬라 코일 두 개를 모두 켜면 수용액 회로실 문이 열림
+SWITCH_JUNCTION = ((84, 622, 146, 692), (129, 636))     # 왼쪽 아래 배전함과 번개 표지판
+SWITCH_LEFT_COIL = ((130, 135, 190, 190), (157, 95))    # 위쪽 왼쪽 테슬라 코일 (스파크는 꼭대기 구슬)
+SWITCH_RIGHT_COIL = ((645, 135, 702, 190), (670, 95))   # 위쪽 오른쪽 테슬라 코일
+SHUTTER_BOX = (385, 380, 512, 446)        # 가운데 셔터 판 (위쪽 끝이 덮개 아래쪽 끝)
+EXIT_DOOR_BOX = (824, 77, 904, 128)       # 오른쪽 위 수용액 회로실 문 (킹랫 방의 발전실 문과 자리와 그림이 같음)
+EXIT_DOOR_SEAM_X = 864
+# 전기가 들어오면 배경 위에 덮어 그리는 그림: (그림, 덮을 자리 (left, top, right, bottom))
+# 배경에서 그 부분만 잘라 전선은 노랗게, 빨간 등은 녹색으로 바꾼 것
+OVERLAY_DIR = 'sprite_sheet/sprit_sheet_object/'
+CABLE_OVERLAY = (OVERLAY_DIR + 'powerroom_cable_on.png', (84, 449, 426, 652))                   # 배전함 -> 셔터 전선
+SHUTTER_LIGHT_OVERLAY = (OVERLAY_DIR + 'powerroom_shutter_light_on.png', (436, 356, 464, 378))  # 셔터 위 등
+LEFT_COIL_LIGHT_OVERLAY = (OVERLAY_DIR + 'powerroom_left_coil_light_on.png', (148, 4, 172, 24))     # 왼쪽 코일 위 등
+RIGHT_COIL_LIGHT_OVERLAY = (OVERLAY_DIR + 'powerroom_right_coil_light_on.png', (658, 4, 684, 24))  # 오른쪽 코일 위 등
+POWER_LIGHTS_OVERLAY = (OVERLAY_DIR + 'powerroom_power_lights_on.png', (722, 84, 816, 122))     # '전력' 등과 빨간 버튼
 KAI_START_IMAGE_POS = (864, 650)  # 시작 위치: 오른쪽 아래 입구 안쪽 (위에서부터의 픽셀 좌표)
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
@@ -44,15 +61,34 @@ def carry_over(kai):
     carried_stats = (kai.hp, kai.energy, kai.water_unlocked, kai.electric_unlocked)
 
 
+def update_obstacles():
+    # 셔터는 열리면 지나갈 수 있으므로 배경, 셔터, 스위치의 장애물을 매 프레임 합침
+    obstacles = [shutter.get_obstacle()] + [switch.get_obstacle() for switch in switches]
+    game_world.obstacles = background.get_obstacles() + [o for o in obstacles if o]
+
+
 def obstacle_bbs():
     return [bb for bb, _, _ in game_world.obstacles]
 
 
 def init():
-    global background, kai, hud
+    global background, kai, hud, junction, left_coil, right_coil, switches, shutter, exit_door
+    global cable, shutter_light, left_coil_light, right_coil_light, power_lights, overlays
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, POWERROOM_IMAGE, None, POWERROOM_OBSTACLES)
-    game_world.obstacles = background.get_obstacles()
+    junction = PowerSwitch(background, *SWITCH_JUNCTION)
+    left_coil = PowerSwitch(background, *SWITCH_LEFT_COIL)
+    right_coil = PowerSwitch(background, *SWITCH_RIGHT_COIL)
+    switches = [junction, left_coil, right_coil]
+    shutter = Shutter(background, SHUTTER_BOX)
+    exit_door = SlidingDoor(background, EXIT_DOOR_BOX, EXIT_DOOR_SEAM_X)
+    cable = PowerOverlay(background, *CABLE_OVERLAY)
+    shutter_light = PowerOverlay(background, *SHUTTER_LIGHT_OVERLAY)
+    left_coil_light = PowerOverlay(background, *LEFT_COIL_LIGHT_OVERLAY)
+    right_coil_light = PowerOverlay(background, *RIGHT_COIL_LIGHT_OVERLAY)
+    power_lights = PowerOverlay(background, *POWER_LIGHTS_OVERLAY)
+    overlays = [cable, shutter_light, left_coil_light, right_coil_light, power_lights]
+    update_obstacles()
     game_world.hittables = []
     hud = ElementHud()
     kai = Kai(0, 0)
@@ -86,6 +122,25 @@ def handle_events():
 
 
 def update(frame_time):
+    for switch in switches:
+        switch.update(frame_time)
+    # 배전함을 켜면 셔터까지 이어진 전선에 전기가 들어와(노랗게) 셔터가 열리고, 다 열리면 셔터 위 등이 녹색이 됨
+    if junction.is_on():
+        cable.turn_on()
+        shutter.open()
+    if shutter.is_open():
+        shutter_light.turn_on()
+    # 테슬라 코일을 켤 때마다 그 위 등이 녹색이 되고, 둘 다 켜지면 '전력' 등과 버튼이 녹색이 되며 수용액 회로실 문이 열림
+    if left_coil.is_on():
+        left_coil_light.turn_on()
+    if right_coil.is_on():
+        right_coil_light.turn_on()
+    if left_coil.is_on() and right_coil.is_on():
+        power_lights.turn_on()
+        exit_door.open()
+    shutter.update(frame_time)
+    exit_door.update(frame_time)
+    update_obstacles()
     # 서 있던 자리에 장애물이 생기면 끼어서 못 움직이므로 밀어냄
     offset = push_out_offset(kai.get_bb(), obstacle_bbs())
     if offset:
@@ -98,6 +153,12 @@ def update(frame_time):
 
 def draw():
     background.draw()
+    exit_door.draw()  # 열리는 수용액 회로실 문과
+    shutter.draw()    # 말려 올라가는 셔터 (둘 다 배경 그림의 일부라서 배경 바로 위에 그림)
+    for switch in switches:
+        switch.draw()  # 켜진 스위치의 스파크
+    for overlay in overlays:
+        overlay.draw()  # 전기가 들어온 전선과 녹색으로 바뀐 등
     kai.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
