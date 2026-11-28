@@ -71,10 +71,22 @@ def bb_center(bb):
 
 
 class Rat:
+    """실험 쥐: 멈췄다가 무작위 방향으로 걷기를 반복하며 돌아다니고, 카이가 가까이 오면 추적"""
     # can_reach(rat, target): 이 쥐가 target에게 걸어갈 수 있는지 (예: 물길 건너편이면 False). None이면 언제나 갈 수 있음
     can_reach = None
-    """실험 쥐: 멈췄다가 무작위 방향으로 걷기를 반복하며 돌아다니고, 카이가 가까이 오면 추적"""
     image = None
+    # 크기, 속도, 피해: 장갑 쥐(armored_rat.py의 ArmoredRat)가 이어받아 값만 바꿈
+    HP = RAT_HP
+    DAMAGE = RAT_DAMAGE
+    SPEED = RAT_SPEED
+    CHASE_SPEED = CHASE_SPEED
+    CHASE_RANGE = CHASE_RANGE
+    FOOT_OFFSET = FOOT_OFFSET * RAT_SCALE
+    FOOT_HALF_WIDTH = FOOT_HALF_WIDTH
+    FOOT_HEIGHT = FOOT_HEIGHT
+    HIT_HALF_WIDTH = HIT_HALF_WIDTH
+    HIT_BOTTOM, HIT_TOP = HIT_BOTTOM, HIT_TOP
+    BURN_DAMAGE = BURN_DAMAGE
 
     def __init__(self, x, y):
         if Rat.image is None:
@@ -86,7 +98,7 @@ class Rat:
         self.knockback_dir = (0, 0)
         self.knockback_time = 0.0
         self.knockback_speed, self.knockback_duration = KNOCKBACK_SPEED, KNOCKBACK_TIME
-        self.hp = RAT_HP
+        self.hp = self.HP
         self.death_time = 0.0
         self.alive = True  # False가 되면 play_mode가 목록에서 지움
         self.chasing = False
@@ -96,16 +108,16 @@ class Rat:
         self.start_idle()
 
     def foot_y(self):
-        return self.y - FOOT_OFFSET * RAT_SCALE
+        return self.y - self.FOOT_OFFSET
 
     def get_bb(self):
         foot_y = self.foot_y()
-        return (self.x - FOOT_HALF_WIDTH, foot_y,
-                self.x + FOOT_HALF_WIDTH, foot_y + FOOT_HEIGHT)
+        return (self.x - self.FOOT_HALF_WIDTH, foot_y,
+                self.x + self.FOOT_HALF_WIDTH, foot_y + self.FOOT_HEIGHT)
 
     def get_hit_bb(self):
-        return (self.x - HIT_HALF_WIDTH, self.y + HIT_BOTTOM,
-                self.x + HIT_HALF_WIDTH, self.y + HIT_TOP)
+        return (self.x - self.HIT_HALF_WIDTH, self.y + self.HIT_BOTTOM,
+                self.x + self.HIT_HALF_WIDTH, self.y + self.HIT_TOP)
 
     def knock_back(self, dir_x, dir_y, speed=KNOCKBACK_SPEED, duration=KNOCKBACK_TIME):
         # dir: 공격이 날아온 방향(길이 1). 맞은 반대편, 즉 공격의 진행 방향으로 밀려남
@@ -154,7 +166,7 @@ class Rat:
     def ignite(self):
         """'불타는' 상태로 만듦. 이미 불타는 중이어도 이전 지속 피해는 버리고 3초를 처음부터 다시 셈"""
         self.burn_time = BURN_TIME
-        self.burn_damage_left = BURN_DAMAGE
+        self.burn_damage_left = self.BURN_DAMAGE
         self.wet_time = 0.0  # 불이 붙으면 말라 버림
 
     def is_wet(self):
@@ -167,7 +179,7 @@ class Rat:
     def place_feet_at(self, x, y):
         # 발 충돌 박스의 중심이 (x, y)에 오도록 위치를 맞춤
         self.x = x
-        self.y = y + FOOT_OFFSET * RAT_SCALE - FOOT_HEIGHT / 2
+        self.y = y + self.FOOT_OFFSET - self.FOOT_HEIGHT / 2
 
     def is_dead(self):
         return self.hp <= 0
@@ -206,7 +218,7 @@ class Rat:
             dir_x, dir_y = 0, -1  # 정확히 겹쳐 있으면 아래로 밀어냄
         else:
             dir_x, dir_y = (tx - x) / length, (ty - y) / length
-        target.on_hit(dir_x, dir_y, RAT_DAMAGE)
+        target.on_hit(dir_x, dir_y, self.DAMAGE)
 
     def start_idle(self):
         self.dir_x, self.dir_y = 0, 0
@@ -253,7 +265,7 @@ class Rat:
             return  # 이미 붙어 있으면 제자리에서 바라보기만 함
         length = math.hypot(dx, dy)
         old_x = self.x
-        speed = CHASE_SPEED * self.speed_rate()
+        speed = self.CHASE_SPEED * self.speed_rate()
         self.x += dx / length * speed * frame_time
         if collide_any(self.get_bb(), obstacles):
             self.x = old_x
@@ -275,7 +287,7 @@ class Rat:
                 self.alive = False
             return
         # 증기 안에 있으면 카이를 보지 못해 추적하지 못하고 돌아다니기만 함
-        if (target and self.distance_to(target) <= CHASE_RANGE and not steam.in_steam(self)
+        if (target and self.distance_to(target) <= self.CHASE_RANGE and not steam.in_steam(self)
                 and (self.can_reach is None or self.can_reach(self, target))):
             self.chasing = True
             self.chase(target, frame_time, obstacles)
@@ -294,7 +306,7 @@ class Rat:
             return
         length = math.hypot(self.dir_x, self.dir_y)
         old_x, old_y = self.x, self.y
-        speed = RAT_SPEED * self.speed_rate()
+        speed = self.SPEED * self.speed_rate()
         self.x += self.dir_x / length * speed * frame_time
         self.y += self.dir_y / length * speed * frame_time
         if collide_any(self.get_bb(), obstacles):
@@ -329,7 +341,7 @@ class Rat:
         # 디버그용: 추적 범위를 발 중심 기준 원으로 표시 (추적 중이면 빨강, 아니면 노랑)
         x, y = bb_center(self.get_bb())
         color = (255, 0, 0) if self.chasing else (255, 220, 0)
-        draw_circle(x, y, int(CHASE_RANGE), *color)
+        draw_circle(x, y, int(self.CHASE_RANGE), *color)
 
 
 def spawn_rats(count, areas, obstacles, min_distance=60, max_tries=200):

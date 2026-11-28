@@ -2,8 +2,11 @@ from pico2d import *
 
 import game_framework
 import game_world
+from armored_rat import ArmoredRat
 from background import Background, WALL, OBJECT
 from collision import draw_bb, push_out_offset
+from drone import Drone
+from flame_turret import FlameTurret
 from generator import Generator
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
@@ -51,6 +54,11 @@ LEFT_POWER_LAMP_OVERLAY = (OVERLAY_DIR + 'powerroom_power_lamp_left_on.png', (72
 RIGHT_POWER_LAMP_OVERLAY = (OVERLAY_DIR + 'powerroom_power_lamp_right_on.png', (736, 99, 756, 115))  # '전력' 오른쪽 등
 POWER_BUTTON_OVERLAY = (OVERLAY_DIR + 'powerroom_power_button_on.png', (774, 90, 800, 115))         # 문 옆 빨간 버튼
 KAI_START_IMAGE_POS = (864, 650)  # 시작 위치: 오른쪽 아래 입구 안쪽 (위에서부터의 픽셀 좌표)
+# 적: powerroom_bg.png 기준 발(받침대) 아래쪽 가운데 (x, y)
+TURRET_POSITIONS = [(420, 560), (560, 330)]       # 화염 포탑: 아래쪽 구역 가운데, 위쪽 구역 셔터 출구 오른쪽
+DRONE_POSITIONS = [(640, 610), (300, 260)]        # 경비 드론: 아래쪽 구역, 위쪽 구역
+DRONE_BOUNDS = (70, 140, 954, 700)                # 드론이 날아다닐 수 있는 범위 (그림자 가운데 기준, (left, top, right, bottom))
+ARMORED_RAT_POSITIONS = [(880, 300)]              # 장갑 쥐: 위쪽 구역 오른쪽
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
 carried_stats = None  # 이전 단계에서 넘겨받은 (HP, 에너지, 물/전기의 초능력을 얻었는지), 없으면 처음 값
@@ -64,9 +72,16 @@ def carry_over(kai):
     carried_stats = (kai.hp, kai.energy, kai.water_unlocked, kai.electric_unlocked)
 
 
+def to_canvas_box(box):
+    left, top, right, bottom = box
+    return (background.to_canvas_x(left), background.to_canvas_y(bottom),
+            background.to_canvas_x(right), background.to_canvas_y(top))
+
+
 def update_obstacles():
-    # 셔터는 열리면 지나갈 수 있으므로 배경, 셔터, 스위치의 장애물을 매 프레임 합침
-    obstacles = [shutter.get_obstacle()] + [switch.get_obstacle() for switch in switches]
+    # 셔터는 열리면 지나갈 수 있으므로 배경, 셔터, 스위치, 포탑 받침대의 장애물을 매 프레임 합침
+    obstacles = ([shutter.get_obstacle()] + [switch.get_obstacle() for switch in switches]
+                 + [turret.get_obstacle() for turret in turrets])
     game_world.obstacles = background.get_obstacles() + [o for o in obstacles if o]
 
 
@@ -77,9 +92,17 @@ def obstacle_bbs():
 def init():
     global background, kai, hud, junction, left_coil, right_coil, switches, shutter, exit_door
     global cable, shutter_light, left_coil_light, right_coil_light, left_power_lamp, right_power_lamp, power_button
-    global overlays, generator
+    global overlays, generator, turrets, drones, rats
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, POWERROOM_IMAGE, None, POWERROOM_OBSTACLES)
+    turrets = [FlameTurret(background.to_canvas_x(x), background.to_canvas_y(y)) for x, y in TURRET_POSITIONS]
+    drones = [Drone(background.to_canvas_x(x), background.to_canvas_y(y), to_canvas_box(DRONE_BOUNDS))
+              for x, y in DRONE_POSITIONS]
+    rats = []
+    for x, y in ARMORED_RAT_POSITIONS:
+        armored_rat = ArmoredRat(0, 0)
+        armored_rat.place_feet_at(background.to_canvas_x(x), background.to_canvas_y(y))
+        rats.append(armored_rat)
     junction = PowerSwitch(background, *SWITCH_JUNCTION)
     left_coil = PowerSwitch(background, *SWITCH_LEFT_COIL)
     right_coil = PowerSwitch(background, *SWITCH_RIGHT_COIL)
@@ -97,7 +120,7 @@ def init():
                 left_power_lamp, right_power_lamp, power_button]
     generator = Generator(background)  # 가운데 발전기: 테슬라 코일이 모두 켜지면 전기가 흐름
     update_obstacles()
-    game_world.hittables = []
+    game_world.hittables = rats + drones + turrets
     hud = ElementHud()
     kai = Kai(0, 0)
     if carried_stats:
@@ -155,11 +178,23 @@ def update(frame_time):
     exit_door.update(frame_time)
     update_obstacles()
     # 서 있던 자리에 장애물이 생기면 끼어서 못 움직이므로 밀어냄
-    offset = push_out_offset(kai.get_bb(), obstacle_bbs())
-    if offset:
-        kai.x += offset[0]
-        kai.y += offset[1]
+    for actor in [kai] + rats:
+        offset = push_out_offset(actor.get_bb(), obstacle_bbs())
+        if offset:
+            actor.x += offset[0]
+            actor.y += offset[1]
     kai.update(frame_time, obstacle_bbs())
+    for armored_rat in rats:
+        armored_rat.update(frame_time, obstacle_bbs(), kai)
+        armored_rat.touch(kai)
+    for drone in drones:
+        drone.update(frame_time, obstacle_bbs(), kai)
+    for turret in turrets:
+        turret.update(frame_time, kai)
+    # 쓰러지는 연출이 끝난 쥐와 드론은 지움 (부서진 포탑은 그 자리에 남음). 쓰러진 적에게는 공격이 지나감
+    rats[:] = [armored_rat for armored_rat in rats if armored_rat.alive]
+    drones[:] = [drone for drone in drones if drone.alive]
+    game_world.hittables = [enemy for enemy in rats + drones + turrets if not enemy.is_dead()]
     game_world.update(frame_time)
     hud.update(frame_time, kai)
 
@@ -173,10 +208,23 @@ def draw():
     for overlay in overlays:
         overlay.draw()  # 전기가 들어온 전선과 녹색으로 바뀐 등
     generator.draw()    # 전기가 흐르는 발전기
-    kai.draw()
+    # 바닥에 있는 것은 발이 위쪽에 있는 것부터 그려서 아래쪽(화면 앞쪽)이 위에 겹치게 하고, 날아다니는 드론은 그 위에 그림
+    for actor in sorted([kai] + rats + turrets, key=lambda a: a.foot_y(), reverse=True):
+        actor.draw()
+    for drone in sorted(drones, key=lambda a: a.foot_y(), reverse=True):
+        drone.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
         draw_bb(kai.get_bb())
+        for enemy in rats + drones + turrets:
+            draw_bb(enemy.get_bb())
+            draw_bb(enemy.get_hit_bb())
+        for armored_rat in rats:
+            armored_rat.draw_chase_range()
+        for drone in drones:
+            drone.draw_chase_range()
+        for turret in turrets:
+            turret.draw_range()
