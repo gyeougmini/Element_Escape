@@ -46,7 +46,9 @@ CABLE_OVERLAY = (OVERLAY_DIR + 'powerroom_cable_on.png', (84, 449, 426, 652))   
 SHUTTER_LIGHT_OVERLAY = (OVERLAY_DIR + 'powerroom_shutter_light_on.png', (436, 356, 464, 378))  # 셔터 위 등
 LEFT_COIL_LIGHT_OVERLAY = (OVERLAY_DIR + 'powerroom_left_coil_light_on.png', (148, 4, 172, 24))     # 왼쪽 코일 위 등
 RIGHT_COIL_LIGHT_OVERLAY = (OVERLAY_DIR + 'powerroom_right_coil_light_on.png', (658, 4, 684, 24))  # 오른쪽 코일 위 등
-POWER_LIGHTS_OVERLAY = (OVERLAY_DIR + 'powerroom_power_lights_on.png', (722, 84, 816, 122))     # '전력' 등과 빨간 버튼
+LEFT_POWER_LAMP_OVERLAY = (OVERLAY_DIR + 'powerroom_power_lamp_left_on.png', (720, 99, 736, 115))   # '전력' 왼쪽 등
+RIGHT_POWER_LAMP_OVERLAY = (OVERLAY_DIR + 'powerroom_power_lamp_right_on.png', (736, 99, 756, 115))  # '전력' 오른쪽 등
+POWER_BUTTON_OVERLAY = (OVERLAY_DIR + 'powerroom_power_button_on.png', (774, 90, 800, 115))         # 문 옆 빨간 버튼
 KAI_START_IMAGE_POS = (864, 650)  # 시작 위치: 오른쪽 아래 입구 안쪽 (위에서부터의 픽셀 좌표)
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
@@ -73,7 +75,8 @@ def obstacle_bbs():
 
 def init():
     global background, kai, hud, junction, left_coil, right_coil, switches, shutter, exit_door
-    global cable, shutter_light, left_coil_light, right_coil_light, power_lights, overlays
+    global cable, shutter_light, left_coil_light, right_coil_light, left_power_lamp, right_power_lamp, power_button
+    global overlays
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, POWERROOM_IMAGE, None, POWERROOM_OBSTACLES)
     junction = PowerSwitch(background, *SWITCH_JUNCTION)
@@ -86,8 +89,11 @@ def init():
     shutter_light = PowerOverlay(background, *SHUTTER_LIGHT_OVERLAY)
     left_coil_light = PowerOverlay(background, *LEFT_COIL_LIGHT_OVERLAY)
     right_coil_light = PowerOverlay(background, *RIGHT_COIL_LIGHT_OVERLAY)
-    power_lights = PowerOverlay(background, *POWER_LIGHTS_OVERLAY)
-    overlays = [cable, shutter_light, left_coil_light, right_coil_light, power_lights]
+    left_power_lamp = PowerOverlay(background, *LEFT_POWER_LAMP_OVERLAY)
+    right_power_lamp = PowerOverlay(background, *RIGHT_POWER_LAMP_OVERLAY)
+    power_button = PowerOverlay(background, *POWER_BUTTON_OVERLAY)
+    overlays = [cable, shutter_light, left_coil_light, right_coil_light,
+                left_power_lamp, right_power_lamp, power_button]
     update_obstacles()
     game_world.hittables = []
     hud = ElementHud()
@@ -130,13 +136,16 @@ def update(frame_time):
         shutter.open()
     if shutter.is_open():
         shutter_light.turn_on()
-    # 테슬라 코일을 켤 때마다 그 위 등이 녹색이 되고, 둘 다 켜지면 '전력' 등과 버튼이 녹색이 되며 수용액 회로실 문이 열림
+    # 테슬라 코일을 켤 때마다 그 위 등과 '전력' 등이 하나씩 녹색이 되고(왼쪽 코일 -> 왼쪽 등, 오른쪽 코일 -> 오른쪽 등),
+    # 둘 다 켜지면 문 옆 버튼도 녹색이 되며 수용액 회로실 문이 열림
     if left_coil.is_on():
         left_coil_light.turn_on()
+        left_power_lamp.turn_on()
     if right_coil.is_on():
         right_coil_light.turn_on()
+        right_power_lamp.turn_on()
     if left_coil.is_on() and right_coil.is_on():
-        power_lights.turn_on()
+        power_button.turn_on()
         exit_door.open()
     shutter.update(frame_time)
     exit_door.update(frame_time)
