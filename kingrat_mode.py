@@ -2,6 +2,7 @@ from pico2d import *
 
 import game_framework
 import game_world
+import powerroom_mode
 from background import Background, WALL, OBJECT
 from collision import collide, draw_bb, push_out_offset
 from dialogue import FONT_PATH
@@ -48,6 +49,9 @@ FLAME_DAMAGE = 10
 # 오른쪽 위 발전실 문: 킹 랫을 쓰러뜨리면 열림
 POWER_DOOR_BOX = (824, 77, 904, 128)
 POWER_DOOR_SEAM_X = 864
+# 발전실 문 바로 앞: 문이 다 열린 뒤 카이의 발이 여기에 닿으면(문 쪽 벽에 붙으면) 발전실로 넘어감
+# kingrat_bg.png 기준 (left, top, right, bottom), 위쪽 끝(135)이 위쪽 벽의 아래쪽 끝
+POWER_ENTRY_BOX = (830, 135, 898, 145)
 # 보스 HP 바 (화면 위쪽 가운데, 캔버스 좌표)
 BOSS_BAR_WIDTH = 460
 BOSS_BAR_HEIGHT = 12
@@ -129,8 +133,17 @@ def eat_electric_pill():
     notice = Notice(ELECTRIC_NOTICE_TEXT, ELECTRIC_NOTICE_HOLD)
 
 
+def enter_power_room():
+    global leaving
+    leaving = True
+    kai.stop()
+    powerroom_mode.carry_over(kai)  # HP, 에너지, 물/전기의 초능력을 다음 단계로 넘김
+    game_framework.fade_to(powerroom_mode)
+
+
 def init():
     global background, pool_bb, kai, hud, kingrat, flames, fire_tiles_spawned, power_door, notice, boss_font, capsule
+    global power_entry_bb, leaving
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, KINGRAT_IMAGE, None, KINGRAT_OBSTACLES)
     pool_bb = to_canvas_box(POOL_BOX)
@@ -138,6 +151,8 @@ def init():
     fire_tiles_spawned = False
     update_obstacles()
     power_door = SlidingDoor(background, POWER_DOOR_BOX, POWER_DOOR_SEAM_X)
+    power_entry_bb = to_canvas_box(POWER_ENTRY_BOX)
+    leaving = False  # 발전실로 넘어가는 중 (페이드 아웃 동안 다시 부르지 않도록)
     notice = None
     capsule = PillCapsule(background, ELECTRIC_CAPSULE)  # 전기의 초능력 알약이 든 장치
     if boss_font is None:
@@ -207,6 +222,8 @@ def update(frame_time):
         power_door.open()
         capsule.open()
     power_door.update(frame_time)
+    if power_door.is_open() and not leaving and collide(kai.get_bb(), power_entry_bb):
+        enter_power_room()
     if capsule.update(frame_time, kai):
         eat_electric_pill()
     if notice:
@@ -234,6 +251,8 @@ def draw():
         for bb in obstacle_bbs():
             draw_bb(bb)
         draw_bb(kai.get_bb())
+        if power_door.is_open():
+            draw_bb(power_entry_bb)
         draw_bb(kingrat.get_bb())
         draw_bb(kingrat.get_hit_bb())
         kingrat.draw_range()
