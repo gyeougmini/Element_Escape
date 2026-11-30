@@ -23,7 +23,7 @@ from sliding_door import SlidingDoor
 #   3. 물 찬 홈에 전기를 쏘면 전류가 유리 밑 전선으로 흘러 스위치가 켜지고 가운데 전력 문(셔터)이 열림
 #   4. 위쪽 구역의 장갑 쥐 4마리가 몰려옴 (단일 원소 피해 절반)
 #   5. 물로 적시고 물웅덩이(또는 젖은 쥐)에 전기를 쏘면 젖은 쥐끼리 전기가 옮겨 가며 감전 (이온 전도)
-#   6. 문이 열리고 장갑 쥐를 모두 쓰러뜨리면 클리어: 격리 실험실 문이 열림
+#   6. 문이 열리고 장갑 쥐와 경비 드론을 모두 쓰러뜨리면 클리어: 격리 실험실 문이 열림
 CIRCUIT_IMAGE = 'sprite_sheet/sprite_sheet_bg/circuit_bg.png'
 # 통과할 수 없는 벽과 물체: circuit_bg.png 기준 (left, top, right, bottom), 위에서부터의 픽셀 좌표
 CIRCUIT_OBSTACLES = [
@@ -249,8 +249,8 @@ def update_puzzle(frame_time):
             armored_rat.CHASE_RANGE = RUSH_RANGE
             armored_rat.CHASE_SPEED = ArmoredRat.CHASE_SPEED * RUSH_SPEED_RATE
         show_notice(RUSH_NOTICE)
-    # 문이 열리고 장갑 쥐를 모두 쓰러뜨리면 클리어
-    if switch.on and not cleared and all(armored_rat.is_dead() for armored_rat in rats):
+    # 문이 열리고 장갑 쥐와 경비 드론을 모두 쓰러뜨리면 클리어
+    if switch.on and not cleared and all(enemy.is_dead() for enemy in rats + drones):
         cleared = True
         button.turn_on()
         exit_door.open()
