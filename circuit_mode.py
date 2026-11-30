@@ -10,6 +10,7 @@ from background import Background, WALL, OBJECT
 from circuit_puzzle import (DrainGroove, CircuitCurrent, BoothSwitch, ChargedPuddle, DiagramFlow, Overlay,
                             Electric, to_canvas_box)
 from collision import collide, draw_bb, push_out_offset
+from drone import Drone
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
 from notice import Notice
@@ -60,6 +61,9 @@ LAMP_DELAYS = (0.3, 0.7)              # 스위치가 켜지고 '회로' 등이 �
 
 # 장갑 쥐: 위쪽 구역에서 돌아다니다가 전력 문이 열리면 카이에게 몰려옴
 ARMORED_RAT_POSITIONS = [(350, 190), (230, 255), (740, 240), (670, 340)]
+# 경비 드론: 아래쪽 구역을 날아다니며 카이가 가까이 오면 레이저를 쏨 (그림자 가운데 기준)
+DRONE_POSITIONS = [(590, 500), (420, 680)]
+DRONE_BOUNDS = (70, 460, 954, 700)   # 날아다닐 수 있는 범위: 아래쪽 구역 (left, top, right, bottom)
 RUSH_RANGE = 2000                     # 문이 열린 뒤 추적 범위 (방 어디에 있어도 쫓아옴)
 RUSH_SPEED_RATE = 1.5                 # 몰려올 때는 평소 추적보다 빠르게
 PARTITION_MID_Y = 415                 # 칸막이 벽 가운데 y: 이보다 위면 위쪽 구역
@@ -121,7 +125,7 @@ def show_notice(spec):
 
 def init():
     global background, shutter, shutter_light, groove, current, switch, puddle, diagram, lamps, button, exit_door
-    global rats, kai, hud, notice, switch_time, rushing, cleared, bolts, shocked_before
+    global rats, drones, kai, hud, notice, switch_time, rushing, cleared, bolts, shocked_before
     global partition_y, waypoint_below, waypoint_above
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, CIRCUIT_IMAGE, None, CIRCUIT_OBSTACLES)
@@ -144,13 +148,15 @@ def init():
     cleared = False
     bolts = []           # 감전 번개 줄기: [x1, y1, x2, y2, 남은 시간]
     shocked_before = set()
+    drones = [Drone(background.to_canvas_x(x), background.to_canvas_y(y), to_canvas_box(background, DRONE_BOUNDS))
+              for x, y in DRONE_POSITIONS]
     rats = []
     for x, y in ARMORED_RAT_POSITIONS:
         armored_rat = ArmoredRat(0, 0)
         armored_rat.place_feet_at(background.to_canvas_x(x), background.to_canvas_y(y))
         rats.append(armored_rat)
     update_obstacles()
-    game_world.hittables = list(rats)
+    game_world.hittables = rats + drones
     game_world.electric_targets = [puddle]
     hud = ElementHud()
     kai = Kai(0, 0)
@@ -269,6 +275,8 @@ def update(frame_time):
         # 물웅덩이에 들어간 쥐는 젖음
         if not armored_rat.is_dead() and puddle.contains(armored_rat.get_bb()):
             armored_rat.wet_time = max(armored_rat.wet_time, rat_module.WET_TIME)
+    for drone in drones:
+        drone.update(frame_time, obstacle_bbs(), kai)
     game_world.update(frame_time)
     # 웅덩이에 전기가 흐르면: 웅덩이에서 감전이 시작되고, 그 안에 서 있던 카이도 감전됨
     puddle.update(frame_time)
@@ -285,7 +293,8 @@ def update(frame_time):
         bolt[4] -= frame_time
     bolts[:] = [bolt for bolt in bolts if bolt[4] > 0]
     rats[:] = [armored_rat for armored_rat in rats if armored_rat.alive]
-    game_world.hittables = [armored_rat for armored_rat in rats if not armored_rat.is_dead()]
+    drones[:] = [drone for drone in drones if drone.alive]
+    game_world.hittables = [enemy for enemy in rats + drones if not enemy.is_dead()]
     if notice:
         notice.update(frame_time)
         if notice.is_done():
@@ -309,6 +318,8 @@ def draw():
     puddle.draw()
     for actor in sorted([kai] + rats, key=lambda a: a.foot_y(), reverse=True):
         actor.draw()
+    for drone in sorted(drones, key=lambda a: a.foot_y(), reverse=True):
+        drone.draw()  # 날아다니므로 바닥의 캐릭터들 위에 그림
     for x1, y1, x2, y2, _ in bolts:
         Electric.bolt(x1, y1, x2, y2)
     game_world.draw()
@@ -325,3 +336,7 @@ def draw():
         for armored_rat in rats:
             draw_bb(armored_rat.get_bb())
             draw_bb(armored_rat.get_hit_bb())
+        for drone in drones:
+            draw_bb(drone.get_bb())
+            draw_bb(drone.get_hit_bb())
+            drone.draw_chase_range()
