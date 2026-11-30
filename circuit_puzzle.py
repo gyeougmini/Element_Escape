@@ -301,6 +301,44 @@ class ChargedPuddle:
             Electric.spark(random.uniform(left, right), random.uniform(bottom, top), 0.55)
 
 
+class DiagramFlow:
+    """벽의 회로도: 스위치가 켜지면 빨간 네모가 녹색이 되고, 점선을 따라 빛 점들이 흘러감"""
+    DOT_COUNT = 4
+    SPEED = 70  # 초당 캔버스 px
+
+    def __init__(self, background, square_box, path):
+        self.square = Overlay(background, 'circuit_diagram_on.png', square_box)
+        self.points = [(background.to_canvas_x(x), background.to_canvas_y(y)) for x, y in path]
+        self.lengths = [math.hypot(x2 - x1, y2 - y1) for (x1, y1), (x2, y2) in zip(self.points, self.points[1:])]
+        self.total = sum(self.lengths)
+        self.on = False
+        self.anim_time = 0.0
+
+    def turn_on(self):
+        self.on = True
+        self.square.turn_on()
+
+    def point_at(self, distance):
+        for (x1, y1), (x2, y2), length in zip(self.points, self.points[1:], self.lengths):
+            if distance <= length:
+                t = distance / length
+                return x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+            distance -= length
+        return self.points[-1]
+
+    def update(self, frame_time):
+        self.anim_time += frame_time
+
+    def draw(self):
+        if not self.on:
+            return
+        self.square.draw()
+        for i in range(self.DOT_COUNT):
+            d = (self.anim_time * self.SPEED + i * self.total / self.DOT_COUNT) % self.total
+            x, y = self.point_at(d)
+            draw_rectangle(x - 2, y - 2, x + 2, y + 2, 190, 255, 230, 255, filled=True)
+
+
 def to_canvas_box(background, box):
     left, top, right, bottom = box
     return (background.to_canvas_x(left), background.to_canvas_y(bottom),
