@@ -1,12 +1,13 @@
 from pico2d import *
 
 import game_framework
+import core_mode
 import game_world
 from armored_rat import ArmoredRat
 from background import Background, WALL, OBJECT
 from barricade import Barricade
 from circuit_puzzle import Electric, Overlay
-from collision import draw_bb, push_out_offset
+from collision import collide, draw_bb, push_out_offset
 from drone import Drone
 from flame_turret import FlameTurret
 from hud import ElementHud
@@ -57,6 +58,9 @@ BUTTON_BOX = (776, 92, 798, 114)           # 중앙 코어 문 옆 빨간 버튼
 CORE_EYES_BOX = (856, 82, 872, 88)         # 중앙 코어 문 위 표시등
 CORE_DOOR_BOX = (824, 77, 904, 128)        # 오른쪽 위 중앙 코어 문
 CORE_DOOR_SEAM_X = 864
+# 중앙 코어 문 바로 앞: 문이 다 열린 뒤 카이의 발이 여기에 닿으면(문 쪽 벽에 붙으면) 중앙 코어실로 넘어감
+# 위쪽 끝(130)이 위쪽 벽의 아래쪽 끝
+CORE_ENTRY_BOX = (830, 130, 898, 140)
 LIGHT_FADE_TIME = 0.3                      # 표시등이 켜지며 밝아지는 시간
 LIGHT_SPARK_TIME = 0.25
 CLEAR_DELAY = 0.6                          # 마지막 표시등이 켜지고 버튼과 문 위 표시등이 켜지기까지
@@ -136,7 +140,16 @@ def obstacle_bbs():
     return [bb for bb, _, _ in game_world.obstacles]
 
 
+def enter_core_room():
+    global leaving
+    leaving = True
+    kai.stop()
+    core_mode.carry_over(kai)  # HP, 에너지, 물/전기의 초능력을 다음 단계로 넘김
+    game_framework.fade_to(core_mode)
+
+
 def init():
+    global core_entry_bb, leaving
     global background, kai, hud, barricade, rats, turrets, drones, partition_y, far_away
     global release_lights, barrier_light, button, core_eyes, core_door, notice, broken, clear_time, cleared
     width, height = get_canvas_width(), get_canvas_height()
@@ -157,6 +170,8 @@ def init():
     button = ReleaseLight(BUTTON_BOX, 'isolation_button_on.png')
     core_eyes = ReleaseLight(CORE_EYES_BOX, 'isolation_core_eyes_on.png')
     core_door = SlidingDoor(background, CORE_DOOR_BOX, CORE_DOOR_SEAM_X)
+    core_entry_bb = to_canvas_box(CORE_ENTRY_BOX)
+    leaving = False  # 중앙 코어실로 넘어가는 중 (페이드 아웃 동안 다시 부르지 않도록)
     notice = None
     broken = False       # 바리케이드가 날아갔는지
     clear_time = None    # 적을 모두 쓰러뜨린 뒤 흐른 시간
@@ -268,6 +283,8 @@ def update(frame_time):
         if notice.is_done():
             notice = None
     hud.update(frame_time, kai)
+    if core_door.is_open() and not leaving and collide(kai.get_bb(), core_entry_bb):
+        enter_core_room()
 
 
 def draw():
@@ -289,6 +306,8 @@ def draw():
         for bb in obstacle_bbs():
             draw_bb(bb)
         draw_bb(kai.get_bb())
+        if core_door.is_open():
+            draw_bb(core_entry_bb)
         draw_bb(barricade.get_bb())
         for armored_rat in rats:
             if armored_rat.is_burning():
