@@ -144,6 +144,62 @@ class DrainGroove:
                           right, (bottom + water_top) / 2 + random.uniform(-3, 3), 12)
 
 
+class CircuitCurrent:
+    """홈에서 스위치까지 전류가 흘러가는 연출: 지나간 자리의 전선이 노랗게 켜지고, 맨 앞에서 스파크가 튐.
+    다 닿으면 arrived가 되고, 그 뒤로는 전선이 계속 켜져 있음"""
+    SPEED = 420  # 초당 캔버스 px
+
+    def __init__(self, background, path):
+        # path: 전류가 지나갈 점들 (circuit_bg.png 기준, 가로/세로로만 꺾임)
+        self.points = [(background.to_canvas_x(x), background.to_canvas_y(y)) for x, y in path]
+        self.lengths = [math.hypot(x2 - x1, y2 - y1) for (x1, y1), (x2, y2) in zip(self.points, self.points[1:])]
+        self.total = sum(self.lengths)
+        self.travel = None   # 흘러간 거리, None이면 아직 전류 없음
+        self.anim_time = 0.0
+
+    def start(self):
+        if self.travel is None:
+            self.travel = 0.0
+
+    def is_flowing(self):
+        return self.travel is not None and not self.arrived()
+
+    def arrived(self):
+        return self.travel is not None and self.travel >= self.total
+
+    def update(self, frame_time):
+        self.anim_time += frame_time
+        if self.travel is not None:
+            self.travel = min(self.total, self.travel + self.SPEED * frame_time)
+
+    def draw(self):
+        if self.travel is None:
+            return
+        flicker = 0.75 + 0.25 * math.sin(self.anim_time * 25)
+        alpha = int(255 * flicker)
+        remaining = self.travel
+        head = self.points[0]
+        for (x1, y1), (x2, y2), length in zip(self.points, self.points[1:], self.lengths):
+            if remaining <= 0:
+                break
+            t = min(1.0, remaining / length)
+            hx, hy = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+            draw_rectangle(min(x1, hx) - 3, min(y1, hy) - 3, max(x1, hx) + 3, max(y1, hy) + 3,
+                           *CURRENT_COLOR, alpha, filled=True)
+            draw_rectangle(min(x1, hx) - 1, min(y1, hy) - 1, max(x1, hx) + 1, max(y1, hy) + 1,
+                           *CURRENT_CORE, alpha, filled=True)
+            remaining -= length
+            head = (hx, hy)
+        if self.is_flowing():
+            Electric.spark(*head, 0.9)
+        elif random.random() < 0.08:
+            # 다 흐른 뒤에도 전선 위에 가끔 작은 스파크가 튐
+            seg = random.randrange(len(self.lengths))
+            (x1, y1), (x2, y2) = self.points[seg], self.points[seg + 1]
+            t = random.random()
+            Electric.spark(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 0.4)
+
+
 def to_canvas_box(background, box):
     left, top, right, bottom = box
     return (background.to_canvas_x(left), background.to_canvas_y(bottom),
