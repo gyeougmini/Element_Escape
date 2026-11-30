@@ -1,10 +1,11 @@
 from pico2d import *
 
+import circuit_mode
 import game_framework
 import game_world
 from armored_rat import ArmoredRat
 from background import Background, WALL, OBJECT
-from collision import draw_bb, push_out_offset
+from collision import collide, draw_bb, push_out_offset
 from drone import Drone
 from flame_turret import FlameTurret
 from generator import Generator
@@ -43,6 +44,9 @@ SWITCH_RIGHT_COIL = ((645, 135, 702, 190), (670, 95))   # 위쪽 오른쪽 테�
 SHUTTER_BOX = (385, 380, 512, 446)        # 가운데 셔터 판 (위쪽 끝이 덮개 아래쪽 끝)
 EXIT_DOOR_BOX = (824, 77, 904, 128)       # 오른쪽 위 수용액 회로실 문 (킹랫 방의 발전실 문과 자리와 그림이 같음)
 EXIT_DOOR_SEAM_X = 864
+# 수용액 회로실 문 바로 앞: 문이 다 열린 뒤 카이의 발이 여기에 닿으면(문 쪽 벽에 붙으면) 수용액 회로실로 넘어감
+# powerroom_bg.png 기준 (left, top, right, bottom), 위쪽 끝(135)이 위쪽 벽의 아래쪽 끝
+CIRCUIT_ENTRY_BOX = (830, 135, 898, 145)
 # 전기가 들어오면 배경 위에 덮어 그리는 그림: (그림, 덮을 자리 (left, top, right, bottom))
 # 배경에서 그 부분만 잘라 전선은 노랗게, 빨간 등은 녹색으로 바꾼 것
 OVERLAY_DIR = 'sprite_sheet/sprit_sheet_object/'
@@ -89,8 +93,17 @@ def obstacle_bbs():
     return [bb for bb, _, _ in game_world.obstacles]
 
 
+def enter_circuit_room():
+    global leaving
+    leaving = True
+    kai.stop()
+    circuit_mode.carry_over(kai)  # HP, 에너지, 물/전기의 초능력을 다음 단계로 넘김
+    game_framework.fade_to(circuit_mode)
+
+
 def init():
     global background, kai, hud, junction, left_coil, right_coil, switches, shutter, exit_door
+    global circuit_entry_bb, leaving
     global cable, shutter_light, left_coil_light, right_coil_light, left_power_lamp, right_power_lamp, power_button
     global overlays, generator, turrets, drones, rats
     width, height = get_canvas_width(), get_canvas_height()
@@ -109,6 +122,8 @@ def init():
     switches = [junction, left_coil, right_coil]
     shutter = Shutter(background, SHUTTER_BOX)
     exit_door = SlidingDoor(background, EXIT_DOOR_BOX, EXIT_DOOR_SEAM_X)
+    circuit_entry_bb = to_canvas_box(CIRCUIT_ENTRY_BOX)
+    leaving = False  # 수용액 회로실로 넘어가는 중 (페이드 아웃 동안 다시 부르지 않도록)
     cable = PowerOverlay(background, *CABLE_OVERLAY)
     shutter_light = PowerOverlay(background, *SHUTTER_LIGHT_OVERLAY)
     left_coil_light = PowerOverlay(background, *LEFT_COIL_LIGHT_OVERLAY)
@@ -176,6 +191,8 @@ def update(frame_time):
     generator.update(frame_time)
     shutter.update(frame_time)
     exit_door.update(frame_time)
+    if exit_door.is_open() and not leaving and collide(kai.get_bb(), circuit_entry_bb):
+        enter_circuit_room()
     update_obstacles()
     # 서 있던 자리에 장애물이 생기면 끼어서 못 움직이므로 밀어냄
     for actor in [kai] + rats:
@@ -219,6 +236,8 @@ def draw():
         for bb in obstacle_bbs():
             draw_bb(bb)
         draw_bb(kai.get_bb())
+        if exit_door.is_open():
+            draw_bb(circuit_entry_bb)
         for enemy in rats + drones + turrets:
             draw_bb(enemy.get_bb())
             draw_bb(enemy.get_hit_bb())
