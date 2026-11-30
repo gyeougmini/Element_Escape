@@ -252,6 +252,55 @@ class BoothSwitch:
         Electric.flash(*self.bulb_pos, frame, 0.6)
 
 
+class ChargedPuddle:
+    """물웅덩이: 위로 전기 공격이 날아오면 잠깐 웅덩이 전체에 전기가 흐름 (회로실이 take_charge()로 알아챔).
+    안에 들어온 쥐는 젖음"""
+    CHARGE_TIME = 0.6
+
+    def __init__(self, background, box, overlay_box):
+        self.bb = to_canvas_box(background, box)
+        self.overlay = Overlay(background, 'circuit_puddle_charged.png', overlay_box)
+        self.charge_time = 0.0
+        self.charged = False
+        self.anim_time = 0.0
+
+    def center(self):
+        left, bottom, right, top = self.bb
+        return (left + right) / 2, (bottom + top) / 2
+
+    def get_hit_bb(self):
+        # 전기 공격이 웅덩이 위를 지나가면 맞음 (공격은 손 높이로 날아오므로 위쪽을 넉넉하게)
+        left, bottom, right, top = self.bb
+        return left, bottom, right, top + 24
+
+    def on_electric_hit(self, damage):
+        self.charge_time = self.CHARGE_TIME
+        self.charged = True
+
+    def take_charge(self):
+        charged, self.charged = self.charged, False
+        return charged
+
+    def is_charged(self):
+        return self.charge_time > 0
+
+    def contains(self, foot_bb):
+        return collide(foot_bb, self.bb)
+
+    def update(self, frame_time):
+        self.anim_time += frame_time
+        self.charge_time = max(0.0, self.charge_time - frame_time)
+
+    def draw(self):
+        if not self.is_charged():
+            return
+        self.overlay.on = int(self.anim_time * 18) % 3 != 0  # 번쩍번쩍
+        self.overlay.draw()
+        left, bottom, right, top = self.bb
+        for _ in range(3):
+            Electric.spark(random.uniform(left, right), random.uniform(bottom, top), 0.55)
+
+
 def to_canvas_box(background, box):
     left, top, right, bottom = box
     return (background.to_canvas_x(left), background.to_canvas_y(bottom),
