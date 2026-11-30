@@ -8,6 +8,8 @@ obstacles = []  # (bb, burnable, on_hit(damage)) 목록. play_mode가 매 프레
 hittables = []
 # 전기 공격만 맞는 대상 (예: 수용액 회로실의 물웅덩이): get_hit_bb(), on_electric_hit(damage) 를 가짐
 electric_targets = []
+# 플라즈마 폭발에만 부서지는 대상 (예: 격리 실험실의 나무 상자 바리케이드): get_bb(), on_plasma_hit(x, y) 를 가짐
+plasma_targets = []
 
 
 def add(o):
