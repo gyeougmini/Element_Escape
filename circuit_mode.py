@@ -21,7 +21,7 @@ from sliding_door import SlidingDoor
 #   1. 스위치는 강화 유리 부스 안이라 전기를 직접 맞힐 수 없음
 #   2. 바깥 배수 홈에 물을 쏘면 홈 전체가 6초 동안 물로 참
 #   3. 물 찬 홈에 전기를 쏘면 전류가 유리 밑 전선으로 흘러 스위치가 켜지고 가운데 전력 문(셔터)이 열림
-#   4. 위쪽 구역의 장갑 쥐 4마리가 몰려옴 (단일 원소 피해 절반)
+#   4. 위쪽 구역의 장갑 쥐 4마리가 깨어나, 추격 범위 안에 들어온 카이를 쫓아옴 (단일 원소 피해 절반)
 #   5. 물로 적시고 물웅덩이(또는 젖은 쥐)에 전기를 쏘면 젖은 쥐끼리 전기가 옮겨 가며 감전 (이온 전도)
 #   6. 문이 열리고 장갑 쥐와 경비 드론을 모두 쓰러뜨리면 클리어: 격리 실험실 문이 열림
 CIRCUIT_IMAGE = 'sprite_sheet/sprite_sheet_bg/circuit_bg.png'
@@ -64,7 +64,9 @@ ARMORED_RAT_POSITIONS = [(350, 190), (230, 255), (740, 240), (670, 340)]
 # 경비 드론: 아래쪽 구역을 날아다니며 카이가 가까이 오면 레이저를 쏨 (그림자 가운데 기준)
 DRONE_POSITIONS = [(590, 500), (420, 680)]
 DRONE_BOUNDS = (70, 460, 954, 700)   # 날아다닐 수 있는 범위: 아래쪽 구역 (left, top, right, bottom)
-RUSH_RANGE = 2000                     # 문이 열린 뒤 추적 범위 (방 어디에 있어도 쫓아옴)
+# 문이 열린 뒤 쥐의 추적 판정 거리: 벽 건너편의 카이를 쫓을 때는 셔터 앞 지점을 목표로 삼으므로,
+# 그 지점이 멀어도 추격이 끊기지 않게 크게 둠 (카이를 알아채는 거리는 chase_target에서 ArmoredRat.CHASE_RANGE로 판정)
+RUSH_RANGE = 2000
 RUSH_SPEED_RATE = 1.5                 # 몰려올 때는 평소 추적보다 빠르게
 PARTITION_MID_Y = 415                 # 칸막이 벽 가운데 y: 이보다 위면 위쪽 구역
 GAP_BELOW = (448, 470)                # 셔터 아래쪽 출구 바로 앞 (위 -> 아래로 갈 때 먼저 향하는 곳)
@@ -196,11 +198,14 @@ def is_upper(actor):
 
 
 def chase_target(armored_rat):
-    # 문이 열리기 전에는 돌아다니기만 하고, 열린 뒤에는 카이에게 몰려옴 (벽 건너편이면 셔터 쪽으로 먼저)
-    if not rushing:
+    # 카이가 추격 범위(ArmoredRat.CHASE_RANGE) 안에 들어와야 쫓아옴. 범위 밖이면 돌아다니기만 함
+    # 벽 건너편이면 전력 문이 열린 뒤에만 셔터 쪽으로 먼저 돌아서 쫓아옴
+    if armored_rat.distance_to(kai) > ArmoredRat.CHASE_RANGE:
         return None
     if is_upper(armored_rat) == is_upper(kai):
         return kai
+    if not rushing:
+        return None
     return waypoint_below if is_upper(armored_rat) else waypoint_above
 
 
@@ -336,6 +341,10 @@ def draw():
         for armored_rat in rats:
             draw_bb(armored_rat.get_bb())
             draw_bb(armored_rat.get_hit_bb())
+            # 카이를 알아채는 추격 범위 (쫓는 중이면 빨강)
+            x, y = bb_center(armored_rat.get_bb())
+            color = (255, 0, 0) if armored_rat.chasing else (255, 220, 0)
+            draw_circle(int(x), int(y), ArmoredRat.CHASE_RANGE, *color)
         for drone in drones:
             draw_bb(drone.get_bb())
             draw_bb(drone.get_hit_bb())
