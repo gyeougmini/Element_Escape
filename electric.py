@@ -1,6 +1,7 @@
 from pico2d import *
 
 import game_world
+from collision import collide
 from fire import Fireball, OneShotEffect
 
 # electric.png (576x768)
@@ -29,6 +30,18 @@ class ElectricBall(Fireball):
     SPEED = ELECTRIC_SPEED
     DAMAGE = ELECTRIC_DAMAGE
     FPS = ELECTRIC_FPS
+
+    def update(self, frame_time):
+        super().update(frame_time)
+        # 물웅덩이처럼 전기에만 반응하는 대상 위를 지나가면 거기서 터짐
+        if not self.alive:
+            return
+        for target in game_world.electric_targets:
+            if collide(self.get_bb(), target.get_hit_bb()):
+                self.alive = False
+                game_world.add(ElectricImpact(self.x, self.y))
+                target.on_electric_hit(self.DAMAGE)
+                return
 
     def hit_target(self, target):
         self.alive = False
