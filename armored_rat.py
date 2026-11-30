@@ -33,6 +33,7 @@ class ArmoredRat(Rat):
     DAMAGE = 8
     SPEED = rat.RAT_SPEED * 140 / 160
     CHASE_SPEED = rat.CHASE_SPEED * 140 / 160
+    CHASE_RANGE = 260  # 발 가운데에서 이 거리 안에 카이가 들어오면 추격 (실험 쥐보다 멀리서 알아챔)
     FOOT_OFFSET = (FRAME_SIZE / 2 - GROUND_MARGIN) * SCALE  # 그림 중심에서 발 아래쪽 끝까지
     FOOT_HALF_WIDTH = 16
     FOOT_HEIGHT = 12
