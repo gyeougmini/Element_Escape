@@ -200,6 +200,58 @@ class CircuitCurrent:
             Electric.spark(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 0.4)
 
 
+class Overlay:
+    """배경의 일부를 '켜진' 모습으로 덮어 그리는 그림 (배경에서 잘라 색을 바꾼 것, 나머지는 투명)"""
+
+    def __init__(self, background, image_name, box):
+        self.image = load_image(OVERLAY_DIR + image_name)
+        self.bb = to_canvas_box(background, box)
+        self.on = False
+        self.alpha = 1.0
+
+    def turn_on(self):
+        self.on = True
+
+    def draw(self):
+        if not self.on:
+            return
+        left, bottom, right, top = self.bb
+        if self.alpha < 1.0:
+            self.image.opacify(self.alpha)
+        self.image.draw((left + right) / 2, (bottom + top) / 2, right - left, top - bottom)
+        if self.alpha < 1.0:
+            self.image.opacify(1)
+
+
+class BoothSwitch:
+    """강화 유리 부스 안의 스위치: 전류가 닿으면 켜져서 빨간 등이 녹색이 되고 코일 위 전구가 빛나며 스파크가 튐"""
+
+    def __init__(self, background, switch_box, bulb_box):
+        self.switch_light = Overlay(background, 'circuit_switch_on.png', switch_box)
+        self.bulb = Overlay(background, 'circuit_bulb_on.png', bulb_box)
+        left, bottom, right, top = self.bulb.bb
+        self.bulb_pos = ((left + right) / 2, (bottom + top) / 2)
+        self.on = False
+        self.anim_time = 0.0
+
+    def turn_on(self):
+        self.on = True
+        self.switch_light.turn_on()
+        self.bulb.turn_on()
+
+    def update(self, frame_time):
+        self.anim_time += frame_time
+        self.bulb.alpha = 0.75 + 0.25 * math.sin(self.anim_time * 9)  # 전구가 숨 쉬듯 깜빡임
+
+    def draw(self):
+        if not self.on:
+            return
+        self.switch_light.draw()
+        self.bulb.draw()
+        frame = int(self.anim_time * 10) % LAUNCH_FRAMES
+        Electric.flash(*self.bulb_pos, frame, 0.6)
+
+
 def to_canvas_box(background, box):
     left, top, right, bottom = box
     return (background.to_canvas_x(left), background.to_canvas_y(bottom),
