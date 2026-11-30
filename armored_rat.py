@@ -1,12 +1,13 @@
 from pico2d import *
 
+import plasma
 import rat
 from rat import Rat
 
 # 장갑 쥐 (Armored Rat): 실험 쥐처럼 돌아다니다 카이를 추적하고 부딪히면 피해를 줌. 기획서 8.1 기준
 #   HP 80, 이동 속도 140 / 접촉 15 (실험 쥐 160 / 10과의 비율로 이 게임의 실험 쥐 값에 맞춤)
 #   단일 원소(불/물/전기) 피해는 50% 감소. 젖은 상태에서 전기에 맞으면 '감전' 반응: 피해 200%에 1.5초 동안 기절
-#   불타는 상태에서 전기에 맞으면 '플라즈마 과부하' 반응: 몸에서 폭발이 일어남 (폭발 처리는 take_plasma()로 단계가 맡음)
+#   불타는 상태에서 전기에 맞으면 '플라즈마 과부하' 반응: 몸에서 폭발이 일어나 주변 적과 나무 상자를 날림 (plasma.py)
 #
 # elec_rat.png: 배경이 투명한 시트, 34열 x 8행(4352x1024), 프레임 128x128. 행(방향)은 카이 시트와 같은 순서
 # 0~6열 걷기 / 7~8열 공격 / 9열 맞음 / 10열 방어(아직 사용하지 않음) / 11~12열 기절 / 13~15열 감전
@@ -47,15 +48,16 @@ class ArmoredRat(Rat):
         if ArmoredRat.image is None:
             ArmoredRat.image = load_image(ARMORED_RAT_IMAGE)
         self.shock_time = 0.0  # 감전으로 기절해 있는 남은 시간
-        self.plasma = False    # 플라즈마 과부하가 일어났는데 아직 단계가 가져가지 않음
 
     def is_shocked(self):
         return self.shock_time > 0
 
-    def take_plasma(self):
-        """플라즈마 과부하가 일어났으면 True를 한 번만 돌려줌 (폭발은 부른 쪽에서 일으킴)"""
-        plasma, self.plasma = self.plasma, False
-        return plasma
+    def on_plasma_hit(self, dir_x, dir_y, damage):
+        # 플라즈마 폭발: 원소 저항 없이 피해를 받고 멀리 밀려남
+        self.hp = max(0, self.hp - damage)
+        self.shock_time = 0.0
+        self.extinguish()
+        self.knock_back(dir_x, dir_y, plasma.KNOCKBACK_SPEED, plasma.KNOCKBACK_TIME)
 
     # ---- 공격에 맞음: 단일 원소 피해는 절반 ----
     def on_fireball_hit(self, dir_x, dir_y, damage):
@@ -76,7 +78,7 @@ class ArmoredRat(Rat):
         if self.is_burning() and not self.is_dead():
             # 플라즈마 과부하: 몸을 태우던 불에 전기가 더해져 폭발 (불은 꺼짐)
             self.extinguish()
-            self.plasma = True
+            plasma.explode_at(self)
             return
         super().on_electric_hit(dir_x, dir_y, damage * ELEMENT_RESIST)
 
