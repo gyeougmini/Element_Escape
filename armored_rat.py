@@ -1,5 +1,6 @@
 from pico2d import *
 
+import notice
 import plasma
 import rat
 from rat import Rat
@@ -69,6 +70,7 @@ class ArmoredRat(Rat):
     def on_electric_hit(self, dir_x, dir_y, damage):
         if self.is_wet() and not self.is_dead():
             # 감전 반응: 젖은 몸에 전기가 흘러 큰 피해를 받고 그 자리에서 기절 (젖음은 풀림)
+            notice.request_science('ion')  # 처음 일어난 감전이면 과학 노트
             self.hp = max(0, self.hp - damage * SHOCK_MULTIPLIER)
             self.wet_time = 0.0
             if not self.is_dead():
