@@ -1,4 +1,5 @@
 import math
+import random
 
 from pico2d import *
 
@@ -58,16 +59,57 @@ STEAM_DAMAGE = 40       # 젖은 채 불, 불타는 채 물에 맞으면 증기 
 SHOCK_DAMAGE = 40       # 젖은 채 전기에 맞으면 감전
 DEATH_TIME = len(DEATH_COLS) / DEATH_FPS
 
+# 패턴 사이에 쉬는 시간(초): 페이즈가 올라갈수록 짧아짐
+PATTERN_INTERVAL = {1: (2.6, 3.6), 2: (2.2, 3.0), 3: (1.6, 2.4)}
+FIRST_PATTERN_DELAY = 2.0
+
+# 공통 패턴: 레이저 360도 회전. 충전하는 동안 레이저가 나갈 자리와 사거리를 보여 주고, 2초 동안 한 바퀴 돎
+#   레이저는 사거리(LASER_LENGTH)까지만 닿으므로 방 가장자리(왼쪽, 오른쪽)로 피하면 맞지 않음
+LASER_CHARGE_TIME = 1.0
+LASER_TIME = 2.0            # 한 바퀴 도는 시간
+LASER_RECOVER_TIME = 0.4
+LASER_COUNT = {1: 2, 2: 3, 3: 4}  # 페이즈별 레이저 줄기 수 (고르게 벌어짐)
+LASER_LENGTH = 340          # 코어 가운데에서 레이저 끝까지
+LASER_START = 40            # 코어 가운데에서 레이저가 시작되는 거리 (구체 표면)
+LASER_DAMAGE = 15
+LASER_HIT_WIDTH = 18        # 카이 몸 가운데가 레이저 선에서 이 거리 안이면 맞음
+LASER_ORIGIN_DY = -10       # 레이저가 나가는 높이 (코어 그림 가운데 기준)
+KAI_BODY_HEIGHT = 30        # 카이 발에서 몸 가운데까지 (레이저에 맞는 자리)
+# 5행 작은 프레임: 둘째 줄(y 1024~1087) 0~3열 발사 섬광 / 4~7열 바닥에 닿은 자리
+#                  셋째 줄(y 1088~1103) 64x16: 0~3열 레이저 줄기 / 4~5열 예고 점선
+SMALL_SIZE = 64
+SMALL_LEFT = 1152
+MUZZLE_CLIP_BOTTOM = SHEET_HEIGHT - 1088
+BEAM_CLIP_BOTTOM, BEAM_HEIGHT = SHEET_HEIGHT - 1104, 16
+BEAM_FRAMES, WARN_FIRST_COL = 4, 4
+LASER_FPS = 16
+BEAM_THICKNESS = 22
+
+
+def segment_distance(px, py, x1, y1, x2, y2):
+    dx, dy = x2 - x1, y2 - y1
+    length_sq = dx * dx + dy * dy
+    t = 0.0 if length_sq == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / length_sq))
+    return math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+
+
+def target_body(target):
+    """카이 몸 가운데 (레이저에 맞는 자리)"""
+    left, bottom, right, top = target.get_bb()
+    return (left + right) / 2, bottom + KAI_BODY_HEIGHT
+
 
 class Aegis:
     image = None
 
-    def __init__(self, x, y, pod_positions):
+    def __init__(self, x, y, pod_positions, room_bounds):
         # (x, y): 코어 그림의 가운데 (받침대 위에 떠 있음). pod_positions: 위성 포드가 떠 있는 바닥 원판 가운데 4곳
+        # room_bounds: 방 안쪽 (left, bottom, right, top). 레이저는 벽에서 멈춤
         from aegis_parts import SatellitePod, Shield  # aegis_parts가 이 모듈의 그림 정보를 쓰므로 여기서 불러옴
         if Aegis.image is None:
             Aegis.image = load_image(AEGIS_IMAGE)
         self.x, self.y = x, y
+        self.room_bounds = room_bounds
         self.pods = []
         for px, py in pod_positions:
             self.pods.append(SatellitePod(px, py, self.pods))
@@ -83,6 +125,9 @@ class Aegis:
         self.wet_time = 0.0
         self.shock_time = 0.0
         self.death_time = 0.0
+        self.next_pattern_time = FIRST_PATTERN_DELAY
+        self.laser_angle = 0.0      # 첫째 레이저 줄기의 각도 (라디안)
+        self.laser_spin = 1         # 1: 반시계, -1: 시계 방향
 
     # ---- 상태 ----
     def is_dead(self):
@@ -226,6 +271,80 @@ class Aegis:
         for name in ('flash_time', 'wet_time', 'shock_time'):
             setattr(self, name, max(0.0, getattr(self, name) - frame_time))
         self.phase = self.target_phase()
+        getattr(self, 'update_' + self.state)(frame_time, target)
+
+    # ---- 패턴 ----
+    def patterns(self):
+        """지금 페이즈에서 쓸 수 있는 패턴"""
+        return ['laser']
+
+    def update_idle(self, frame_time, target):
+        self.next_pattern_time -= frame_time
+        if self.next_pattern_time <= 0:
+            self.start_pattern(random.choice(self.patterns()), target)
+
+    def start_pattern(self, pattern, target):
+        self.next_pattern_time = random.uniform(*PATTERN_INTERVAL[self.phase])
+        getattr(self, 'start_' + pattern)(target)
+
+    def update_dead(self, frame_time, target):
+        pass
+
+    # 공통 패턴: 레이저 360도 회전
+    def laser_origin(self):
+        return self.x, self.y + LASER_ORIGIN_DY
+
+    def laser_length(self, angle):
+        """angle 방향 레이저의 길이: 사거리와 벽까지의 거리 중 짧은 쪽"""
+        ox, oy = self.laser_origin()
+        dx, dy = math.cos(angle), math.sin(angle)
+        left, bottom, right, top = self.room_bounds
+        length = LASER_LENGTH
+        if dx > 1e-6:
+            length = min(length, (right - ox) / dx)
+        elif dx < -1e-6:
+            length = min(length, (left - ox) / dx)
+        if dy > 1e-6:
+            length = min(length, (top - oy) / dy)
+        elif dy < -1e-6:
+            length = min(length, (bottom - oy) / dy)
+        return max(LASER_START, length)
+
+    def laser_angles(self):
+        count = LASER_COUNT[self.phase]
+        return [self.laser_angle + math.tau * i / count for i in range(count)]
+
+    def start_laser(self, target):
+        # 카이가 있는 쪽에서 조금 비켜난 각도에서 시작해서 돌아오며 쓸고 지나감
+        ox, oy = self.laser_origin()
+        tx, ty = target_body(target)
+        self.laser_spin = random.choice((1, -1))
+        self.laser_angle = math.atan2(ty - oy, tx - ox) - self.laser_spin * math.radians(60)
+        self.set_state('laser_charge')
+
+    def update_laser_charge(self, frame_time, target):
+        if self.state_time >= LASER_CHARGE_TIME:
+            self.set_state('laser')
+
+    def update_laser(self, frame_time, target):
+        self.laser_angle += self.laser_spin * math.tau * frame_time / LASER_TIME
+        ox, oy = self.laser_origin()
+        tx, ty = target_body(target)
+        for angle in self.laser_angles():
+            dx, dy = math.cos(angle), math.sin(angle)
+            x1, y1 = ox + dx * LASER_START, oy + dy * LASER_START
+            length = self.laser_length(angle)
+            x2, y2 = ox + dx * length, oy + dy * length
+            if segment_distance(tx, ty, x1, y1, x2, y2) <= LASER_HIT_WIDTH:
+                # 레이저가 돌아가는 쪽으로 밀어냄 (무적 시간이 있어 한 번 맞으면 1초 동안 다시 맞지 않음)
+                target.on_hit(-dy * self.laser_spin, dx * self.laser_spin, LASER_DAMAGE)
+                break
+        if self.state_time >= LASER_TIME:
+            self.set_state('laser_recover')
+
+    def update_laser_recover(self, frame_time, target):
+        if self.state_time >= LASER_RECOVER_TIME:
+            self.set_state('idle')
 
     def update_shield(self, frame_time):
         # 포드가 하나 남으면 보호막에 금이 가고, 모두 부서지면 깨짐
@@ -251,6 +370,10 @@ class Aegis:
             return row, BURN_COLS[status % 2]
         if self.is_wet():
             return row, WET_COLS[status % 2]
+        if self.state == 'laser_charge':
+            return row, LASER_CHARGE_COLS[min(int(self.state_time / (LASER_CHARGE_TIME / 2)), 1)]
+        if self.state == 'laser':
+            return row, LASER_FIRE_COLS[int(self.anim_time * IDLE_FPS * 2) % 2]
         return row, IDLE_COLS[int(self.anim_time * IDLE_FPS) % len(IDLE_COLS)]
 
     def draw_y(self):
@@ -265,3 +388,46 @@ class Aegis:
                               self.x, y)
         if not self.is_dead():
             self.shield.draw(y)
+
+    def draw_attacks(self):
+        """레이저처럼 캐릭터들 위에 그려야 하는 공격 (core_mode가 캐릭터를 모두 그린 뒤에 부름)"""
+        if self.state == 'laser_charge':
+            self.draw_laser_warning()
+        elif self.state == 'laser':
+            self.draw_lasers()
+
+    def draw_laser_warning(self):
+        # 레이저가 나갈 자리를 깜빡이는 점선으로, 사거리를 원으로 보여 줌
+        ox, oy = self.laser_origin()
+        blink = 0.45 + 0.55 * (int(self.state_time * 8) % 2)
+        draw_circle(int(ox), int(oy), LASER_LENGTH, 255, 70, 90, int(150 * blink))
+        Aegis.image.opacify(blink)
+        for angle in self.laser_angles():
+            self.draw_beam_strip(ox, oy, angle, SMALL_LEFT + WARN_FIRST_COL * SMALL_SIZE, BEAM_HEIGHT * 1.5)
+        Aegis.image.opacify(1)
+
+    def draw_lasers(self):
+        ox, oy = self.laser_origin()
+        frame = int(self.anim_time * LASER_FPS)
+        beam_left = SMALL_LEFT + (frame % BEAM_FRAMES) * SMALL_SIZE
+        for angle in self.laser_angles():
+            self.draw_beam_strip(ox, oy, angle, beam_left, BEAM_THICKNESS)
+            dx, dy = math.cos(angle), math.sin(angle)
+            length = self.laser_length(angle)
+            # 코어에서 나가는 섬광과 레이저 끝이 바닥(벽)에 닿은 자리
+            Aegis.image.clip_draw(SMALL_LEFT + (frame % 4) * SMALL_SIZE, MUZZLE_CLIP_BOTTOM, SMALL_SIZE, SMALL_SIZE,
+                                  ox + dx * LASER_START, oy + dy * LASER_START)
+            Aegis.image.clip_draw(SMALL_LEFT + (4 + frame % 4) * SMALL_SIZE, MUZZLE_CLIP_BOTTOM,
+                                  SMALL_SIZE, SMALL_SIZE, ox + dx * length, oy + dy * length)
+
+    def draw_beam_strip(self, ox, oy, angle, clip_left, thickness):
+        # 64x16 조각을 레이저 방향으로 돌려서 시작점부터 끝까지 이어 붙임
+        dx, dy = math.cos(angle), math.sin(angle)
+        length = self.laser_length(angle)
+        distance = LASER_START
+        while distance < length:
+            piece = min(SMALL_SIZE, length - distance)
+            cx, cy = ox + dx * (distance + piece / 2), oy + dy * (distance + piece / 2)
+            Aegis.image.clip_composite_draw(clip_left, BEAM_CLIP_BOTTOM, max(1, int(piece)), BEAM_HEIGHT, angle, '',
+                                            cx, cy, piece, thickness)
+            distance += piece

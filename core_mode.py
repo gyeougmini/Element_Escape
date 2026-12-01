@@ -22,6 +22,7 @@ CORE_OBSTACLES = [
 # 가운데 코어 받침대 (둘레의 작은 원판과 전선은 바닥이라 지나갈 수 있음)
 # 받침대는 낮아서 공격은 그 위로 날아가 AEGIS 코어에 맞으므로, game_world.obstacles에는 넣지 않고 이동할 때만 막음
 PEDESTAL_BOX = (400, 362, 628, 490)
+ROOM_BOX = (64, 130, 960, 705)    # 방 안쪽 (AEGIS의 레이저가 벽에서 멈춤)
 AEGIS_IMAGE_POS = (512, 362)      # AEGIS 코어 그림의 가운데: 받침대 위에 떠 있음
 # 위성 포드 4개가 떠 있는 받침대 둘레의 작은 원판 가운데
 POD_IMAGE_POSITIONS = [(352, 288), (672, 288), (352, 544), (672, 544)]
@@ -108,7 +109,8 @@ def init():
     if boss_font is None:
         boss_font = load_font(FONT_PATH, 20)
     aegis = Aegis(background.to_canvas_x(AEGIS_IMAGE_POS[0]), background.to_canvas_y(AEGIS_IMAGE_POS[1]),
-                  [(background.to_canvas_x(x), background.to_canvas_y(y)) for x, y in POD_IMAGE_POSITIONS])
+                  [(background.to_canvas_x(x), background.to_canvas_y(y)) for x, y in POD_IMAGE_POSITIONS],
+                  to_canvas_box(ROOM_BOX))
     update_hittables()
     game_world.electric_targets = []
     game_world.plasma_targets = []
@@ -165,6 +167,7 @@ def draw():
     # 발이 위쪽에 있는 것부터 그려서 아래쪽(화면 앞쪽)이 위에 겹치게 함
     for actor in sorted([kai, aegis] + aegis.pods, key=lambda a: a.foot_y(), reverse=True):
         actor.draw()
+    aegis.draw_attacks()
     game_world.draw()
     hud.draw(kai.active_elements())
     draw_boss_bar()
