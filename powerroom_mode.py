@@ -11,6 +11,7 @@ from flame_turret import FlameTurret
 from generator import Generator
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
+from notice import NoticeQueue
 from power_switch import PowerSwitch, PowerOverlay
 from shutter import Shutter
 from sliding_door import SlidingDoor
@@ -58,6 +59,12 @@ LEFT_POWER_LAMP_OVERLAY = (OVERLAY_DIR + 'powerroom_power_lamp_left_on.png', (72
 RIGHT_POWER_LAMP_OVERLAY = (OVERLAY_DIR + 'powerroom_power_lamp_right_on.png', (736, 99, 756, 115))  # '전력' 오른쪽 등
 POWER_BUTTON_OVERLAY = (OVERLAY_DIR + 'powerroom_power_button_on.png', (774, 90, 800, 115))         # 문 옆 빨간 버튼
 KAI_START_IMAGE_POS = (864, 650)  # 시작 위치: 오른쪽 아래 입구 안쪽 (위에서부터의 픽셀 좌표)
+# 공략 안내: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간). NoticeQueue로 차례로 하나씩 보여 줌
+START_HINTS = [('왼쪽 아래 배전함에 전기(R)를\n쏴서 가운데 셔터를 열자', 3.0, 0.6),
+               ('화염 포탑은 불에 면역이다\n물을 쏘면 잠시 꺼진다', 3.0, 0.3)]
+SHUTTER_HINTS = [('셔터가 열렸다!\n위쪽 코일 2개에 전기를 쏘자', 3.0, 0.2)]
+COIL_HINT = ('테슬라 코일 가동 ({}/2)', 1.8, 0.0)
+DOOR_OPEN_HINTS = [('전력 복구!\n수용액 회로실 문이 열렸다', 2.5, 0.2)]
 # 적: powerroom_bg.png 기준 발(받침대) 아래쪽 가운데 (x, y)
 TURRET_POSITIONS = [(420, 560), (560, 330)]       # 화염 포탑: 아래쪽 구역 가운데, 위쪽 구역 셔터 출구 오른쪽
 DRONE_POSITIONS = [(640, 610), (300, 260)]        # 경비 드론: 아래쪽 구역, 위쪽 구역
@@ -101,11 +108,34 @@ def enter_circuit_room():
     game_framework.fade_to(circuit_mode)
 
 
+def update_hints(frame_time):
+    # 셔터가 열리거나, 테슬라 코일을 하나 켤 때마다, 문이 열리면 다음에 할 일을 안내함
+    global shutter_hinted, coil_count, door_hinted
+    if shutter.is_open() and not shutter_hinted:
+        shutter_hinted = True
+        notices.show(*SHUTTER_HINTS)
+    count = sum(1 for coil in (left_coil, right_coil) if coil.is_on())
+    if count > coil_count:
+        coil_count = count
+        text, hold, delay = COIL_HINT
+        if count < 2:
+            notices.interrupt((text.format(count), hold, delay))
+    if exit_door.is_open() and not door_hinted:
+        door_hinted = True
+        notices.interrupt(*DOOR_OPEN_HINTS)
+    notices.update(frame_time)
+
+
 def init():
     global background, kai, hud, junction, left_coil, right_coil, switches, shutter, exit_door
     global circuit_entry_bb, leaving
     global cable, shutter_light, left_coil_light, right_coil_light, left_power_lamp, right_power_lamp, power_button
     global overlays, generator, turrets, drones, rats
+    global notices, shutter_hinted, door_hinted, coil_count
+    notices = NoticeQueue(*START_HINTS)
+    shutter_hinted = False
+    door_hinted = False
+    coil_count = 0
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, POWERROOM_IMAGE, None, POWERROOM_OBSTACLES)
     turrets = [FlameTurret(background.to_canvas_x(x), background.to_canvas_y(y)) for x, y in TURRET_POSITIONS]
@@ -213,6 +243,7 @@ def update(frame_time):
     drones[:] = [drone for drone in drones if drone.alive]
     game_world.hittables = [enemy for enemy in rats + drones + turrets if not enemy.is_dead()]
     game_world.update(frame_time)
+    update_hints(frame_time)
     hud.update(frame_time, kai)
 
 
@@ -232,6 +263,7 @@ def draw():
         drone.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
+    notices.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
