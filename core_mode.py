@@ -143,6 +143,16 @@ def check_events():
         defeated = True
         notice_queue.clear()
         queue_notices(DEFEAT_NOTICES)
+        shut_down_minions()
+
+
+def shut_down_minions():
+    # AEGIS가 쓰러지면 명령을 받던 드론과 실험쥐도 멈춰 쓰러짐
+    for drone in drones:
+        drone.take_damage(drone.hp)
+    for rat in rats:
+        rat.hp = 0
+        rat.extinguish()
 
 
 def update_hittables():

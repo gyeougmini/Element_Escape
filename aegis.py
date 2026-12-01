@@ -255,6 +255,10 @@ class Aegis:
         self.flash_time = FLASH_TIME
         if self.is_dead():
             self.burn_time = self.wet_time = self.shock_time = 0.0
+            self.plasma_time = None
+            for puddle in self.puddles:
+                puddle.warning = False
+                puddle.dry()  # 냉각수 공급이 끊겨 웅덩이가 빠짐
             self.set_state('dead')
 
     def steam_explode(self, dir_x, dir_y):
