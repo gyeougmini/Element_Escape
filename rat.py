@@ -73,6 +73,8 @@ def bb_center(bb):
 
 
 class Rat:
+    HURT_SOUND = 'rat_hurt'      # 공격받을 때 찍찍
+    ATTACK_SOUND = 'rat_attack'  # 물 때 찍찍거리며 물어뜯음
     """실험 쥐: 멈췄다가 무작위 방향으로 걷기를 반복하며 돌아다니고, 카이가 가까이 오면 추적"""
     # can_reach(rat, target): 이 쥐가 target에게 걸어갈 수 있는지 (예: 물길 건너편이면 False). None이면 언제나 갈 수 있음
     can_reach = None
@@ -222,7 +224,7 @@ class Rat:
         else:
             dir_x, dir_y = (tx - x) / length, (ty - y) / length
         if target.on_hit(dir_x, dir_y, self.DAMAGE):
-            sound.play('enemy_bite')
+            sound.play(self.ATTACK_SOUND)
 
     def start_idle(self):
         self.dir_x, self.dir_y = 0, 0

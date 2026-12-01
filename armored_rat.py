@@ -32,6 +32,8 @@ SHOCK_TIME = 1.5       # 감전 반응으로 기절하는 시간(초)
 
 
 class ArmoredRat(Rat):
+    HURT_SOUND = 'armored_rat_hurt'      # 찍찍 + 장갑에 맞는 쇳소리
+    ATTACK_SOUND = 'armored_rat_attack'  # 낮게 끽 하며 물어뜯음
     image = None
     HP = 80
     DAMAGE = 8
