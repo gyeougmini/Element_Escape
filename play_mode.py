@@ -10,7 +10,7 @@ from dialogue import DialogueBox, LEFT_SLANT_LAYOUT
 from gate import Gate
 from hud import ElementHud
 from kai import Kai
-from notice import Notice
+from notice import Notice, NoticeQueue
 from potion import Potion
 from rat import Rat, spawn_rats
 from storage_door import StorageDoor
@@ -26,9 +26,16 @@ LIGHTS_OFF_DELAY = 3.0  # 안내가 사라지고 이 시간(초)이 지나면 �
 BLACKOUT_TEXT = '비상. 정전 발생.\n경계모드 활성화'
 BLACKOUT_DIALOGUE_DELAY = 1.0  # 정전되고 이 시간(초)이 지나면 대화창이 나옴
 # ARC Lab 대화창을 닫으면 나오는 안내: 이동 안내와 같은 방식으로 입력을 막고 보여줌
-FIRE_NOTICE_TEXT = '불 공격: Q'
+FIRE_NOTICE_TEXT = '불 공격 준비: Q\n마우스 왼쪽 클릭으로 발사'
 FIRE_NOTICE_DELAY = 0.3
-FIRE_NOTICE_HOLD = 2.0
+FIRE_NOTICE_HOLD = 2.5
+# 공략 안내: 입력을 막지 않고, 위의 안내가 끝난 뒤 차례로 보여 줌 (문구, 보여 주는 시간, 나타나기 전 기다리는 시간)
+LOCK_HINTS = [('자물쇠에 불을 쏴서 녹이자\n식기 전에 연달아 맞히자', 3.0, 0.4),
+              ('공격하면 에너지를 쓴다\n쉬면 조금씩 다시 찬다', 2.8, 0.2)]
+GATE_OPEN_HINTS = [('복도의 쥐를 모두 처치하면\n창고 문이 열린다', 2.5, 0.3),
+                   ('상자를 태우면 물약이나\n숨어 있던 쥐가 나온다', 2.8, 0.2),
+                   ('물약을 밟으면 HP(빨강)나\n에너지(파랑)가 회복된다', 2.8, 0.2)]
+DOOR_OPEN_HINTS = [('창고 문이 열렸다!\n오른쪽 위 문으로 나가자', 2.5, 0.3)]
 RAT_COUNT = 5
 # 창고 문 바로 앞: 문이 다 열린 뒤 카이의 발이 여기에 닿으면(문 쪽 벽에 붙으면) 창고로 넘어감
 # cell_bg.png 기준 (left, top, right, bottom), 위에서부터의 픽셀 좌표. 위쪽 끝(130)이 위쪽 벽의 아래쪽 끝
@@ -93,10 +100,26 @@ def all_rats_caught():
             and not any(box.content == 'rat' for box in boxes))
 
 
+def update_hints(frame_time):
+    # 철창 문이 열리거나 창고 문이 열리면 다음에 할 일을 안내함
+    global gate_was_open, door_was_open
+    if gate.is_open() and not gate_was_open:
+        gate_was_open = True
+        hints.push(*GATE_OPEN_HINTS)
+    if storage_door.is_open() and not door_was_open:
+        door_was_open = True
+        hints.show(*DOOR_OPEN_HINTS)
+    if notice.is_done() and not dialogue:
+        hints.update(frame_time)
+
+
 def init():
     global background, gate, storage_door, storage_entry_bb, leaving, boxes, potions, kai, rats, hud, notice, after_notice_time, lights_off, dialogue, dialogue_wait
+    global hints, gate_was_open, door_was_open
     hud = ElementHud()
     notice = Notice(MOVE_NOTICE_TEXT, MOVE_NOTICE_HOLD, MOVE_NOTICE_DELAY)
+    hints = NoticeQueue()  # 공략 안내 (입력을 막는 notice가 끝난 뒤에 나옴)
+    gate_was_open = door_was_open = False
     after_notice_time = 0.0
     lights_off = False
     dialogue = None  # 지금 떠 있는 대화창
@@ -140,6 +163,7 @@ def handle_events():
                 if dialogue.is_complete():
                     dialogue = None
                     notice = Notice(FIRE_NOTICE_TEXT, FIRE_NOTICE_HOLD, FIRE_NOTICE_DELAY)
+                    hints.push(*LOCK_HINTS)
                 else:
                     dialogue.show_all()
         elif event.type == SDL_KEYDOWN and event.key == SDLK_ESCAPE:
@@ -193,6 +217,7 @@ def update(frame_time):
     if all_rats_caught():
         storage_door.open()
     storage_door.update(frame_time)
+    update_hints(frame_time)
     if storage_door.is_open() and not leaving and collide(kai.get_bb(), storage_entry_bb):
         enter_storage()
     for potion in potions:
@@ -220,6 +245,8 @@ def draw():
     game_world.draw()
     hud.draw(kai.active_elements())
     notice.draw()
+    if notice.is_done() and not dialogue:
+        hints.draw()
     if dialogue:
         dialogue.draw()
     if show_bbs:
