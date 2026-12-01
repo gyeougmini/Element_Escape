@@ -16,7 +16,17 @@ VOLUMES = {
     # 맞음
     'enemy_hit': 80, 'kai_hurt': 96,
     # 적의 공격
-    'enemy_bite': 72, 'enemy_smash': 96, 'enemy_shot': 64, 'laser': 64,
+    'enemy_smash': 96, 'laser': 64,
+    # 몬스터별 맞음 / 공격
+    'rat_hurt': 60, 'rat_attack': 64,
+    'armored_rat_hurt': 72, 'armored_rat_attack': 72,
+    'bat_hurt': 56, 'bat_attack': 64,
+    'brute_hurt': 96, 'brute_attack': 100,
+    'drone_hurt': 64,
+    'turret_hurt': 72, 'turret_fire': 72,
+    'kingrat_hurt': 100, 'kingrat_attack': 100, 'kingrat_spit': 80,
+    'warden_hurt': 80, 'warden_attack': 96,
+    'aegis_hurt': 80,
     # 정전
     'blackout': 110,
     # 원소 반응
@@ -44,6 +54,13 @@ def load(name):
             wav = None  # 소리를 못 불러와도 게임은 계속
         sounds[name] = wav
     return sounds[name]
+
+
+def play_hurt(target):
+    """target이 공격에 맞았을 때 그 몬스터의 소리 (클래스의 HURT_SOUND, 없으면 소리 없음)"""
+    name = getattr(target, 'HURT_SOUND', None)
+    if name:
+        play(name)
 
 
 def play(name):
