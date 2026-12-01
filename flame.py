@@ -1,5 +1,7 @@
 from pico2d import *
 
+import notice
+
 # 길을 막고 타오르는 불길: 지나갈 수 없고, 물 공격에 맞아야 꺼짐 (불 공격에는 반응 없음)
 # burning.png: 64x64 프레임 4개, 불길이 프레임 아래쪽 끝에 붙어 있음
 FLAME_IMAGE = 'sprite_sheet/sprite_sheet_fire/burning.png'
@@ -42,6 +44,7 @@ class Flame:
         # 물 공격에 맞으면 꺼지기 시작함
         if self.is_burning():
             self.out_time = 0.0
+            notice.request_science('extinguish')  # 처음 끈 불길이면 과학 노트
 
     def update(self, frame_time):
         self.anim_time += frame_time
