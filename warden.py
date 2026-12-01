@@ -80,6 +80,7 @@ def bb_center(bb):
 
 
 class Warden:
+    HURT_SOUND = 'warden_hurt'  # 쇳소리 + 삐삐 경고음
     """워든(보스 로봇): 카이를 계속 추적하고, 가까워지면 더 빨리 다가옴. 부딪히면 카이에게 피해를 줌"""
     image = None
     death_image = None
@@ -226,6 +227,7 @@ class Warden:
 
     def start_attack(self):
         self.attack_time = 0.0
+        sound.play('warden_attack')  # 곤봉을 휘둘러 ATTACK_HIT_COL에 내려치는 순간에 맞춘 소리
         self.attack_hit_done = False
         self.dashing = False
 
@@ -246,8 +248,7 @@ class Warden:
                 x, y = bb_center(self.get_bb())
                 length = math.hypot(tx - x, ty - y)
                 dir_x, dir_y = ((tx - x) / length, (ty - y) / length) if length else self.facing()
-                if target.on_hit(dir_x, dir_y, ATTACK_DAMAGE):
-                    sound.play('enemy_smash')
+                target.on_hit(dir_x, dir_y, ATTACK_DAMAGE)
 
     def update(self, frame_time, obstacles, target):
         self.anim_time += frame_time
@@ -309,7 +310,7 @@ class Warden:
         else:
             dir_x, dir_y = (tx - x) / length, (ty - y) / length
         if target.on_hit(dir_x, dir_y, WARDEN_DAMAGE):
-            sound.play('enemy_bite')
+            sound.play('enemy_smash')  # 몸으로 부딪힘
 
     def draw(self):
         size = FRAME_SIZE * WARDEN_SCALE
