@@ -4,6 +4,7 @@ from pico2d import *
 from sdl2.sdlttf import TTF_SizeUTF8
 
 from dialogue import FONT_PATH
+from science_notes import SCIENCE_NOTES
 
 NOTICE_IMAGE = 'sprite_sheet/sprite_sheet_dialugue/notice_slide_box.png'
 FRAME_WIDTH, FRAME_HEIGHT = 512, 128  # 8프레임: 위에서 내려오며 펼쳐지고 7번 프레임에서 다 나옴
@@ -21,6 +22,18 @@ SCIENCE_LABEL = '과학 노트'
 SCIENCE_LABEL_SIZE = 16
 SCIENCE_LABEL_POS = (30, 16)   # 다 펼쳐진 상자의 왼쪽 위에서 글자 왼쪽 끝, 글자 중심까지 (픽셀)
 SCIENCE_LABEL_COLOR = (140, 255, 170)
+
+science_seen = set()    # 이미 보여 준 과학 노트 (게임을 켜는 동안 반응마다 한 번만)
+science_pending = []    # 보여 줄 차례를 기다리는 과학 노트: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간)
+
+
+def request_science(key):
+    """원소 반응(key: science_notes.SCIENCE_NOTES의 키)이 처음 일어났으면 과학 노트를 보여 달라고 함.
+    지금 단계의 NoticeQueue가 보여 주던 안내가 끝나면 다른 안내보다 먼저 보여 줌"""
+    if key in science_seen:
+        return
+    science_seen.add(key)
+    science_pending.extend(SCIENCE_NOTES[key])
 
 
 class Notice:
@@ -124,14 +137,18 @@ class NoticeQueue:
         self.show(*specs)
 
     def is_idle(self):
-        return self.current is None and not self.pending
+        return self.current is None and not self.pending and not science_pending
 
     def update(self, frame_time):
         if self.current:
             self.current.update(frame_time)
             if self.current.is_done():
                 self.current = None
-        if self.current is None and self.pending:
+        if self.current is None and science_pending:
+            # 과학 노트는 기다리던 다른 안내보다 먼저 보여 줌
+            text, hold, delay = science_pending.pop(0)
+            self.current = ScienceNote(text, hold, delay)
+        elif self.current is None and self.pending:
             text, hold, delay = self.pending.pop(0)
             self.current = Notice(text, hold, delay)
 
