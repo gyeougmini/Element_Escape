@@ -89,6 +89,7 @@ def segment_distance(px, py, x1, y1, x2, y2):
 
 
 class Drone:
+    HURT_SOUND = 'drone_hurt'  # 쇳소리 + 지지직 하는 전자음
     image = None
 
     def __init__(self, x, y, bounds):

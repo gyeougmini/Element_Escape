@@ -110,6 +110,7 @@ class TurretShot:
 
 
 class FlameTurret:
+    HURT_SOUND = 'turret_hurt'  # 묵직한 쇳소리
     image = None
 
     def __init__(self, x, ground_y):
@@ -242,7 +243,7 @@ class FlameTurret:
                 self.attack, self.attack_time = 'fire', 0.0
                 x, y = self.muzzle()
                 game_world.add(TurretShot(x, y, *self.aim, target, self.get_base_bb()))
-                sound.play('enemy_shot')
+                sound.play('turret_fire')  # 화염탄이 퍽 하고 나감
         elif self.attack == 'fire' and self.attack_time >= FIRE_TIME:
             self.attack, self.attack_time = 'after', 0.0
         elif self.attack == 'after' and self.attack_time >= AFTER_TIME:
