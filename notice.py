@@ -20,7 +20,7 @@ SCIENCE_IMAGE = 'sprite_sheet/sprite_sheet_dialugue/science_note_slide_box.png'
 SCIENCE_TEXT_COLOR = (225, 255, 230)
 SCIENCE_LABEL = '과학 노트'
 SCIENCE_LABEL_SIZE = 16
-SCIENCE_LABEL_POS = (30, 16)   # 다 펼쳐진 상자의 왼쪽 위에서 글자 왼쪽 끝, 글자 중심까지 (픽셀)
+SCIENCE_LABEL_POS = (46, 18)   # 다 펼쳐진 상자의 왼쪽 위에서 글자 왼쪽 끝, 글자 중심까지 (픽셀)
 SCIENCE_LABEL_COLOR = (140, 255, 170)
 
 science_seen = set()    # 이미 보여 준 과학 노트 (게임을 켜는 동안 반응마다 한 번만)
@@ -132,8 +132,9 @@ class NoticeQueue:
         self.pending = list(specs)
 
     def interrupt(self, *specs):
-        """지금 보여 주는 안내까지 끊고 바로 보여 줌 (급한 안내)"""
-        self.current = None
+        """지금 보여 주는 안내까지 끊고 바로 보여 줌 (급한 안내). 과학 노트는 끊지 않고 끝난 뒤에 보여 줌"""
+        if not isinstance(self.current, ScienceNote):
+            self.current = None
         self.show(*specs)
 
     def is_idle(self):
