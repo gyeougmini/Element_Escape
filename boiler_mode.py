@@ -11,6 +11,7 @@ from collision import collide, draw_bb, push_out_offset
 from flame import Flame
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
+from notice import NoticeQueue
 from rat import spawn_rats
 from sliding_door import SlidingDoor
 from water_tank import WaterTank
@@ -65,6 +66,11 @@ CANAL_DOOR_SEAM_X = 864
 # 위쪽 끝(135)이 위쪽 벽의 아래쪽 끝
 CANAL_ENTRY_BOX = (830, 135, 898, 145)
 KAI_START_IMAGE_POS = (864, 650)  # 시작 위치: 오른쪽 아래 입구 안쪽 (위에서부터의 픽셀 좌표)
+# 공략 안내: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간). NoticeQueue로 차례로 하나씩 보여 줌
+START_HINTS = [('방벽 틈을 불길이 막고 있다\n물(E)을 쏴서 불을 끄자', 3.0, 0.6),
+               ('위쪽 물통 두 개에 물을 쏴서\n가득 채우면 수로 문이 열린다', 3.0, 0.3)]
+TANK_HINT = ('물통이 가득 찼다! ({}/2)', 1.8, 0.0)
+DOOR_OPEN_HINTS = [('수로 문이 열렸다!\n오른쪽 위 문으로 나가자', 2.5, 0.2)]
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
 carried_stats = None  # 이전 단계에서 넘겨받은 (HP, 에너지, 물의 초능력을 얻었는지), 없으면 처음 값
@@ -115,8 +121,27 @@ def obstacle_bbs():
     return [bb for bb, _, _ in game_world.obstacles]
 
 
+def update_hints(frame_time):
+    # 물통이 하나 찰 때마다, 그리고 수로 문이 열리면 안내함
+    global full_count, door_hinted
+    count = sum(1 for tank in tanks if tank.is_full())
+    if count > full_count:
+        full_count = count
+        text, hold, delay = TANK_HINT
+        if count < len(tanks):
+            notices.interrupt((text.format(count), hold, delay))
+    if canal_door.is_open() and not door_hinted:
+        door_hinted = True
+        notices.interrupt(*DOOR_OPEN_HINTS)
+    notices.update(frame_time)
+
+
 def init():
     global background, flames, tanks, canal_door, canal_entry_bb, leaving, rats, bats, kai, hud
+    global notices, door_hinted, full_count
+    notices = NoticeQueue(*START_HINTS)
+    door_hinted = False
+    full_count = 0
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, BOILER_IMAGE, None, BOILER_OBSTACLES)
     flames = [Flame(background, box) for box in FLAME_BOXES]
@@ -211,6 +236,7 @@ def update(frame_time):
     bats[:] = [bat for bat in bats if bat.alive]
     game_world.hittables = [enemy for enemy in rats + bats if not enemy.is_dead()]
     game_world.update(frame_time)
+    update_hints(frame_time)
     hud.update(frame_time, kai)
 
 
@@ -228,6 +254,7 @@ def draw():
         bat.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
+    notices.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
