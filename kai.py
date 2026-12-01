@@ -3,6 +3,7 @@ import math
 from pico2d import *
 
 import game_world
+import sound
 from collision import collide_any
 from electric import (ElectricBall, ElectricLaunch, ELECTRIC_IMAGE, LAUNCH_CLIP_BOTTOM as ELECTRIC_GLOW_CLIP_BOTTOM,
                       LAUNCH_SIZE as ELECTRIC_GLOW_SIZE)
@@ -148,6 +149,7 @@ class Kai:
         self.knockback_dir = (dir_x, dir_y)
         self.knockback_time = KNOCKBACK_TIME
         self.invincible_time = INVINCIBLE_TIME
+        sound.play('kai_hurt')
         return True
 
     def move(self, dx, dy, obstacles):
@@ -224,11 +226,14 @@ class Kai:
         if self.fire_ready:
             game_world.add(Fireball(spawn_x, spawn_y, dir_x, dir_y))
             game_world.add(FireLaunch(spawn_x, spawn_y))
+            sound.play('fire_shot')
         if self.water_ready:
             game_world.add(WaterBall(spawn_x, spawn_y, dir_x, dir_y))
+            sound.play('water_shot')
         if self.electric_ready:
             game_world.add(ElectricBall(spawn_x, spawn_y, dir_x, dir_y))
             game_world.add(ElectricLaunch(spawn_x, spawn_y))
+            sound.play('electric_shot')
 
     def update(self, frame_time, obstacles):
         self.anim_time += frame_time
