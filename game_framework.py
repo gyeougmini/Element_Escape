@@ -2,7 +2,9 @@ from pico2d import *
 from pico2d import pico2d as pico2d_core  # SDL renderer에 접근하기 위해 사용
 from sdl2 import SDL_SetRenderDrawBlendMode, SDL_BLENDMODE_BLEND
 
+import save_data
 import science_book
+import settings_menu
 import sound
 from dialogue import FONT_PATH
 from electric import ElectricBall
@@ -71,7 +73,7 @@ def draw_debug_power():
         return
     if debug_font is None:
         debug_font = load_font(FONT_PATH, 16)
-    debug_font.draw(10, get_canvas_height() - 14, f'[F1 디버그] 공격력 {DEBUG_DAMAGE}', (255, 90, 90))
+    debug_font.draw(80, get_canvas_height() - 14, f'[F1 디버그] 공격력 {DEBUG_DAMAGE}', (255, 90, 90))
 
 
 def take_events():
@@ -83,8 +85,23 @@ def take_events():
 
 
 def science_book_available():
-    # 카이가 있는 게임 화면에서만 과학 노트를 열 수 있음 (타이틀, 인트로에서는 버튼도 안 보임)
+    # 카이가 있는 게임 화면에서만 과학 노트와 설정 버튼을 쓸 수 있음 (타이틀, 인트로에서는 버튼도 안 보임)
     return hasattr(current_mode, 'kai') and fade_state is None
+
+
+def save_and_quit():
+    """설정 창의 '저장하고 메뉴로': 지금 방과 카이 상태를 저장하고 타이틀로 돌아감"""
+    save_data.save_game(current_mode)
+    import title_mode  # 순환 import를 피해 여기서 불러옴
+    fade_to(title_mode)
+
+
+settings_menu.on_save_and_quit = save_and_quit
+
+
+def is_paused():
+    # 과학 노트나 설정 창을 보는 동안 게임은 멈춤
+    return science_book.is_open or settings_menu.is_open
 
 
 def handle_events():
@@ -96,6 +113,13 @@ def handle_events():
                 quit()
         return
     pending_events = get_events()
+    if settings_menu.is_open:
+        # 설정 창이 열려 있는 동안 게임(또는 타이틀)은 입력을 받지 않음 (창 닫기만 처리)
+        pending_events = settings_menu.handle_open_events(pending_events)
+        if any(event.type == SDL_QUIT for event in pending_events):
+            quit()
+        pending_events = []
+        return
     if science_book_available():
         was_open = science_book.is_open
         pending_events = science_book.handle_events(pending_events)
@@ -107,6 +131,13 @@ def handle_events():
             quit()
         pending_events = []
         return
+    if science_book_available():
+        # 왼쪽 위 설정 버튼이나 ESC로 설정 창을 엶 (게임 화면의 ESC는 더 이상 타이틀로 바로 가지 않음)
+        pending_events = settings_menu.handle_closed_events(pending_events)
+        if settings_menu.is_open:
+            current_mode.kai.stop()  # 눌려 있던 방향키를 잊음
+            pending_events = []
+            return
     if hasattr(current_mode, 'kai') and any(event.type == SDL_KEYDOWN and event.key == SDLK_F1
                                             for event in pending_events):
         toggle_debug_power()  # 모드도 F1을 받아 충돌 박스 표시를 켜고 끔
@@ -141,6 +172,7 @@ def run(start_mode):
     running = True
     # pico2d는 기본적으로 반투명 사각형을 그리지 않으므로 알파 블렌딩을 켬
     SDL_SetRenderDrawBlendMode(pico2d_core.renderer, SDL_BLENDMODE_BLEND)
+    save_data.load_settings()  # 지난번에 정한 소리 크기
     change_mode(start_mode)
     last_time = get_time()
     while running:
@@ -154,13 +186,17 @@ def run(start_mode):
             mode_changed = False
             last_time = get_time()
             frame_time = 0.0
-        if not science_book.is_open:
-            current_mode.update(frame_time)  # 과학 노트를 보는 동안 게임은 멈춤
+        if not is_paused():
+            current_mode.update(frame_time)  # 과학 노트나 설정 창을 보는 동안 게임은 멈춤
+        settings_menu.update(frame_time)
         clear_canvas()
         current_mode.draw()
         if science_book_available():
             science_book.draw()
+            settings_menu.draw_gear()
             draw_debug_power()
+        if settings_menu.is_open:
+            settings_menu.draw_panel()
         draw_fade()
         update_canvas()
         delay(0.01)
