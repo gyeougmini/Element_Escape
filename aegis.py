@@ -3,8 +3,10 @@ import random
 
 from pico2d import *
 
+import game_world
 import steam
 from circuit_puzzle import Electric
+from plasma import PlasmaBlast
 
 # AEGIS: 스테이지 3 최종 보스, 연구소 중앙 방어 AI (HP 1000, 크기 192x192, 중앙 고정 코어 + 위성 포드 4개)
 #   페이즈 1 (HP 100~70%): 보호막 ON. 위성 포드 4개를 먼저 부숴야 코어에 피해가 들어감
@@ -85,6 +87,14 @@ ION_WARN_TIME = 0.6
 OVERHEAT_COLS = (12, 13)
 ION_COLS = (14, 15, 16, 17)
 ION_FPS = 10
+# 이온화된 순간 불을 맞히면 플라즈마 과부하: 피해 90 x 보스 약점 1.5배. 과열 주기는 처음부터 다시 셈
+#   코어에서 플라즈마 폭발(plasma.py)이 일어나 주변의 드론과 실험쥐도 휩쓸림
+PLASMA_OVERLOAD_DAMAGE = 90
+PLASMA_WEAKNESS = 1.5
+PLASMA_ROW = 5
+PLASMA_COLS = (0, 1, 2, 3, 4, 5)   # 5행: 보랏빛 플라즈마가 터져 퍼짐
+PLASMA_FPS = 12
+PLASMA_TIME = len(PLASMA_COLS) / PLASMA_FPS
 
 # 패턴 사이에 쉬는 시간(초): 페이즈가 올라갈수록 짧아짐
 PATTERN_INTERVAL = {1: (2.6, 3.6), 2: (2.2, 3.0), 3: (1.6, 2.4)}
@@ -169,6 +179,7 @@ class Aegis:
         self.rat_summons = 0
         self.new_phase = None       # 막 시작된 페이즈 (core_mode가 take_new_phase로 가져가 안내를 띄움)
         self.ion_clock = 0.0        # 페이즈 3의 과열 주기 시계 (0 ~ ION_CYCLE)
+        self.plasma_time = None     # 플라즈마 과부하가 터진 뒤 흐른 시간 (터지는 그림), None이면 없음
 
     # ---- 상태 ----
     def is_dead(self):
@@ -250,11 +261,25 @@ class Aegis:
         self.take_damage(STEAM_DAMAGE)
         steam.explode_at(self, dir_x, dir_y)
 
+    def plasma_overload(self):
+        # 이온화된 코어에 불: 플라즈마 과부하
+        self.ion_clock = 0.0
+        self.burn_time = self.burn_damage_left = self.wet_time = 0.0
+        self.plasma_time = 0.0
+        game_world.add(PlasmaBlast(self.x, self.y))
+        self.take_damage(PLASMA_OVERLOAD_DAMAGE * PLASMA_WEAKNESS)
+
+    def on_plasma_hit(self, dir_x, dir_y, damage):
+        pass  # 플라즈마 폭발은 이 코어에서 일어나므로 그 피해는 plasma_overload에서 이미 받음
+
     def on_fireball_hit(self, dir_x, dir_y, damage):
         if self.is_invulnerable() or self.blocked_by_shield():
             return
         self.take_damage(damage)
         if self.is_dead():
+            return
+        if self.is_ionized():
+            self.plasma_overload()
             return
         if self.is_wet():
             # 젖은 코어에 불: 증기 폭발
@@ -313,6 +338,10 @@ class Aegis:
         for puddle in self.puddles:
             puddle.update(frame_time)
         self.update_shield(frame_time)
+        if self.plasma_time is not None:
+            self.plasma_time += frame_time
+            if self.plasma_time >= PLASMA_TIME:
+                self.plasma_time = None
         if self.is_dead():
             self.death_time += frame_time
             return
@@ -547,6 +576,10 @@ class Aegis:
                               self.x, y)
         if not self.is_dead():
             self.shield.draw(y)
+        if self.plasma_time is not None:
+            step = min(int(self.plasma_time * PLASMA_FPS), len(PLASMA_COLS) - 1)
+            Aegis.image.clip_draw(PLASMA_COLS[step] * FRAME_SIZE, SHEET_HEIGHT - (PLASMA_ROW + 1) * FRAME_SIZE,
+                                  FRAME_SIZE, FRAME_SIZE, self.x, y, FRAME_SIZE * 1.3, FRAME_SIZE * 1.3)
 
     def draw_attacks(self):
         """레이저처럼 캐릭터들 위에 그려야 하는 공격 (core_mode가 캐릭터를 모두 그린 뒤에 부름)"""
