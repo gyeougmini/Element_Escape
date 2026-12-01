@@ -13,7 +13,7 @@ from dialogue import FONT_PATH
 from drone import Drone
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
-from notice import Notice
+from notice import NoticeQueue
 from rat import Rat
 
 # 중앙 코어실(core_bg.png): 스테이지 3의 격리 실험실에서 중앙 코어 문으로 들어오면 나오는 단계 (AEGIS 보스 방)
@@ -113,36 +113,18 @@ class SpawnFlash:
         Electric.spark(self.x, self.y, 0.8)
 
 
-def queue_notices(specs):
-    notice_queue.extend(specs)
-
-
-def update_notice(frame_time):
-    # 지금 안내가 끝나면 다음 안내를 보여 줌
-    global notice
-    if notice:
-        notice.update(frame_time)
-        if notice.is_done():
-            notice = None
-    if notice is None and notice_queue:
-        text, hold, delay = notice_queue.pop(0)
-        notice = Notice(text, hold, delay)
-
-
 def check_events():
     # 보호막이 깨지거나, 페이즈가 바뀌거나, 쓰러지면 AEGIS의 방송과 공략 안내를 띄움
     global shield_was_up, defeated
     if shield_was_up and not aegis.is_shielded():
         shield_was_up = False
-        queue_notices(SHIELD_BREAK_NOTICES)
+        notices.push(*SHIELD_BREAK_NOTICES)
     phase = aegis.take_new_phase()
     if phase in PHASE_NOTICES:
-        notice_queue.clear()  # 지난 페이즈의 안내는 건너뜀
-        queue_notices(PHASE_NOTICES[phase])
+        notices.show(*PHASE_NOTICES[phase])  # 지난 페이즈의 안내는 건너뜀
     if aegis.is_dead() and not defeated:
         defeated = True
-        notice_queue.clear()
-        queue_notices(DEFEAT_NOTICES)
+        notices.show(*DEFEAT_NOTICES)
         shut_down_minions()
 
 
@@ -230,14 +212,13 @@ def draw_boss_bar():
 
 def init():
     global background, kai, hud, aegis, pedestal_bb, boss_font, drones, rats
-    global notice, notice_queue, shield_was_up, defeated
+    global notices, shield_was_up, defeated
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, CORE_IMAGE, None, CORE_OBSTACLES)
     pedestal_bb = to_canvas_box(PEDESTAL_BOX)
     drones = []
     rats = []
-    notice = None
-    notice_queue = list(START_NOTICES)
+    notices = NoticeQueue(*START_NOTICES)
     shield_was_up = True
     defeated = False
     update_obstacles()
@@ -309,7 +290,7 @@ def update(frame_time):
     game_world.update(frame_time)
     sweep_rats()
     check_events()
-    update_notice(frame_time)
+    notices.update(frame_time)
     hud.update(frame_time, kai)
 
 
@@ -326,8 +307,7 @@ def draw():
     game_world.draw()
     hud.draw(kai.active_elements())
     draw_boss_bar()
-    if notice:
-        notice.draw()
+    notices.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)

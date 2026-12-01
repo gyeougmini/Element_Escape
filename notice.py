@@ -68,3 +68,42 @@ class Notice:
                 TTF_SizeUTF8(Notice.font.font, line.encode('utf-8'),
                              ctypes.byref(text_w), ctypes.byref(text_h))
                 Notice.font.draw(x - text_w.value / 2, first_y - i * LINE_SPACING, line, TEXT_COLOR)
+
+
+class NoticeQueue:
+    """안내창을 차례로 하나씩 보여 줌. 안내는 (문구, 보여 주는 시간, 나타나기 전 기다리는 시간)
+    지금 안내가 다 올라가면 다음 안내가 내려옴"""
+
+    def __init__(self, *specs):
+        self.current = None
+        self.pending = []
+        self.push(*specs)
+
+    def push(self, *specs):
+        """안내를 맨 뒤에 붙임"""
+        self.pending.extend(specs)
+
+    def show(self, *specs):
+        """기다리던 안내를 버리고 지금 안내 다음에 바로 보여 줌 (상황이 바뀌어 지난 안내가 필요 없을 때)"""
+        self.pending = list(specs)
+
+    def interrupt(self, *specs):
+        """지금 보여 주는 안내까지 끊고 바로 보여 줌 (급한 안내)"""
+        self.current = None
+        self.show(*specs)
+
+    def is_idle(self):
+        return self.current is None and not self.pending
+
+    def update(self, frame_time):
+        if self.current:
+            self.current.update(frame_time)
+            if self.current.is_done():
+                self.current = None
+        if self.current is None and self.pending:
+            text, hold, delay = self.pending.pop(0)
+            self.current = Notice(text, hold, delay)
+
+    def draw(self):
+        if self.current:
+            self.current.draw()
