@@ -3,6 +3,7 @@ from pico2d import *
 import notice
 import plasma
 import rat
+import sound
 from rat import Rat
 
 # 장갑 쥐 (Armored Rat): 실험 쥐처럼 돌아다니다 카이를 추적하고 부딪히면 피해를 줌. 기획서 8.1 기준
@@ -71,6 +72,7 @@ class ArmoredRat(Rat):
         if self.is_wet() and not self.is_dead():
             # 감전 반응: 젖은 몸에 전기가 흘러 큰 피해를 받고 그 자리에서 기절 (젖음은 풀림)
             notice.request_science('ion')  # 처음 일어난 감전이면 과학 노트
+            sound.play('ion_shock')
             self.hp = max(0, self.hp - damage * SHOCK_MULTIPLIER)
             self.wet_time = 0.0
             if not self.is_dead():

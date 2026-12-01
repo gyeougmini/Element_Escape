@@ -5,6 +5,7 @@ from pico2d import *
 
 import game_world
 import notice
+import sound
 from circuit_puzzle import Electric
 from electric import LAUNCH_FRAMES
 from fire import FireImpact
@@ -38,6 +39,7 @@ class PlasmaBlast:
 
     def __init__(self, x, y):
         notice.request_science('plasma')  # 처음 일어난 플라즈마 과부하면 과학 노트
+        sound.play('plasma')
         self.x, self.y = x, y
         self.time = 0.0
         self.applied = False
