@@ -3,6 +3,7 @@ import random
 
 from pico2d import *
 
+import notice
 import steam
 from collision import collide, collide_any
 
@@ -165,6 +166,7 @@ class Rat:
 
     def ignite(self):
         """'불타는' 상태로 만듦. 이미 불타는 중이어도 이전 지속 피해는 버리고 3초를 처음부터 다시 셈"""
+        notice.request_science('combustion')  # 처음 불붙은 적이면 과학 노트
         self.burn_time = BURN_TIME
         self.burn_damage_left = self.BURN_DAMAGE
         self.wet_time = 0.0  # 불이 붙으면 말라 버림
