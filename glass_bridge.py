@@ -2,6 +2,7 @@ from pico2d import *
 
 import game_world
 import notice
+import sound
 import steam
 
 # 수로 가운데 물길 위의 유리판: 처음에는 지나갈 수 없고, 불(용암구체) 공격에 맞으면 물에 급랭되어 돌로 변해
@@ -53,6 +54,7 @@ class GlassBridge:
             x, y = (left + right) / 2, (bottom + top) / 2
             game_world.add(steam.SteamExplosion(x, y, x, y))
             notice.request_science('quench')  # 처음 만든 돌 발판이면 과학 노트
+            sound.play('quench')
         return True  # 불꽃 자국은 남기지 않음
 
     def update(self, frame_time):
