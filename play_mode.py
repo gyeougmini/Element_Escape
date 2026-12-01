@@ -152,7 +152,7 @@ def finish():
 
 def handle_events():
     global show_bbs, dialogue, notice
-    for event in get_events():
+    for event in game_framework.take_events():
         if event.type == SDL_QUIT:
             game_framework.quit()
         elif not notice.is_done() or dialogue_wait is not None:

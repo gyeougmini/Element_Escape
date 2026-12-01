@@ -16,6 +16,8 @@ fade_state = None
 fade_time = 0.0
 next_mode = None
 
+pending_events = []  # 이번 프레임에 모드가 처리할 입력 (take_events로 가져감)
+
 
 def change_mode(mode):
     global current_mode, mode_changed
@@ -39,13 +41,23 @@ def quit():
     running = False
 
 
+def take_events():
+    """이번 프레임의 입력을 가져감. 모드는 pico2d의 get_events 대신 이것을 씀
+    (과학 노트처럼 모드보다 먼저 입력을 받는 것이 가져간 입력은 빠져 있음)"""
+    global pending_events
+    events, pending_events = pending_events, []
+    return events
+
+
 def handle_events():
+    global pending_events
     if fade_state == 'out':
         # 다른 화면으로 넘어가는 중에는 입력을 받지 않음 (창 닫기만 처리)
         for event in get_events():
             if event.type == SDL_QUIT:
                 quit()
         return
+    pending_events = get_events()
     current_mode.handle_events()
 
 
