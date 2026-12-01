@@ -17,6 +17,9 @@ SHEET_HEIGHT = 512
 WALK_FRAMES = 6
 IDLE_FRAMES = 2
 WALK_FPS = 10  # 걷기 애니메이션 초당 프레임 수
+# 발소리: 걷기 프레임 중 발이 바닥에 닿는 프레임에서 왼발/오른발 소리를 번갈아 냄
+STEP_FRAMES = (2, 5)
+STEP_SOUNDS = ('footstep_1', 'footstep_2')
 IDLE_FPS = 2   # idle 애니메이션 초당 프레임 수
 KAI_SCALE = 1.5
 KAI_SPEED = 200  # 초당 이동 픽셀
@@ -91,6 +94,7 @@ class Kai:
         self.row = 0
         self.anim_time = 0.0
         self.state = 'idle'  # 'idle', 'walk', 'fire_attack'
+        self.step_frame = None  # 발소리를 마지막으로 낸 걷기 프레임 (같은 프레임에서 두 번 내지 않도록)
         self.attack_time = 0.0
         self.fired = False
         # Q로 켜는 발사 준비 상태: 준비 중에도 걷거나 멈춰 있을 수 있으므로 state와 따로 관리
@@ -257,6 +261,14 @@ class Kai:
             if self.state != 'fire_attack':
                 self.row = DIRECTION_ROWS[(self.dir_x, self.dir_y)]
             self.move(self.dir_x * KAI_SPEED * frame_time, self.dir_y * KAI_SPEED * frame_time, obstacles)
+            self.update_footsteps()
+
+    def update_footsteps(self):
+        # 걷기 애니메이션에서 발이 닿는 프레임이 되면 발소리 (공격하며 걸을 때도 같은 박자로)
+        frame = int(self.anim_time * WALK_FPS) % WALK_FRAMES
+        if frame in STEP_FRAMES and frame != self.step_frame:
+            sound.play(STEP_SOUNDS[STEP_FRAMES.index(frame)])
+        self.step_frame = frame
 
     def is_water_only_attack(self):
         # 물만 준비된 상태로 공격 중인지 (불꽃이 그려진 공격 프레임을 쓰지 않음)
