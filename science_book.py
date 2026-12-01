@@ -1,6 +1,6 @@
 from pico2d import *
 
-from science_notes import SCIENCE_PAGES, PAGE_COUNT, PAGE_STAGES
+from science_notes import SCIENCE_PAGES, BLANK_PAGES, PAGE_COUNT, PAGE_STAGES
 
 # 과학 노트 공책: 게임 중 오른쪽 위 버튼(또는 N 키)으로 열어, 지금까지 발견한 과학 현상 페이지를 봄
 #   과학 노트 안내창(초록색)이 나온 반응은 페이지가 하나씩 채워지고, 아직 못 찾은 페이지는 'No.??'로 보임
@@ -9,8 +9,8 @@ from science_notes import SCIENCE_PAGES, PAGE_COUNT, PAGE_STAGES
 #
 # parts_all.png: 공책(0,0)-(889,682, 그림자 포함), 오른쪽 위 '과학 노트' 제목 탭(889,0)-(1160,56),
 #   스테이지 탭 1~3: 어두운 탭(888~906) / 밝은 탭(912~936), 세로로 70px씩 (56~266)
-# pages_all.png: 페이지 400x608, 11열 x 2행. 0~8열 No.01~09, 9열 'No.??'(아직 발견하지 못함),
-#   10열 '- 계속 -'(페이지 수가 홀수라 마지막 쪽의 빈 오른쪽 페이지)
+# pages_all.png: 페이지 400x608, 11열 x 2행. 0~4열 No.01~05(1~2스테이지), 5열 빈 페이지,
+#   6~9열 No.07~10(3스테이지), 10열 'No.??'(아직 발견하지 못함)
 #   위 행은 왼쪽 페이지(오른쪽 가장자리에 그림자), 아래 행은 오른쪽 페이지(왼쪽 가장자리에 그림자)
 # buttons_all.png: 공책 버튼 64x64 4개(보통/올림/누름/새 페이지 '!'), 닫기 40x40 3개(보통/올림/누름),
 #   왼쪽/오른쪽 화살표 52x32 4개씩(보통/올림/누름/못 누름)
@@ -25,8 +25,7 @@ TAB_DIM_X, TAB_DIM_W = 888, 18
 TAB_LIT_X, TAB_LIT_W = 912, 24
 TAB_TOP, TAB_HEIGHT = 56, 70
 PAGE_W, PAGE_H = 400, 608
-UNKNOWN_PAGE_COL = 9
-BLANK_PAGE_COL = 10
+UNKNOWN_PAGE_COL = 10
 BOOK_BUTTON = (0, 0, 64)        # (left, top, 크기): 4프레임이 가로로
 CLOSE_BUTTON = (0, 64, 40)      # 3프레임
 LEFT_ARROW = (0, 104, 52, 32)   # (left, top, 너비, 높이): 4프레임
@@ -232,9 +231,8 @@ def draw_book_button():
 
 def draw_page(page, pos, row):
     if page >= PAGE_COUNT:
-        col = BLANK_PAGE_COL
-    else:
-        col = page if page in unlocked else UNKNOWN_PAGE_COL
+        return
+    col = page if page in unlocked or page in BLANK_PAGES else UNKNOWN_PAGE_COL
     draw_clip(pages, col * PAGE_W, row * PAGE_H, PAGE_W, PAGE_H, canvas_box(*pos, PAGE_W, PAGE_H))
 
 

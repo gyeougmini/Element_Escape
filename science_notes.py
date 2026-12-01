@@ -55,12 +55,15 @@ SCIENCE_PAGES = {
     'combustion': 0,   # No.01 연소
     'melting': 1,      # No.02 융해
     'extinguish': 2,   # No.03 물로 불 끄기
-    'steam': 3,        # No.04 증기 폭발
-    'quench': 4,       # No.05 급랭
-    'circuit': 5,      # No.06 전기 회로
-    'ion': 6,          # No.07 이온 전도 감전
-    'conductor': 7,    # No.08 도체와 부도체
-    'plasma': 8,       # No.09 플라즈마
+    'quench': 3,       # No.04 급랭
+    'steam': 4,        # No.05 증기 폭발
+    # 6쪽(5열)은 빈 페이지: 3스테이지가 새 쪽(7~8쪽)에서 시작하도록 비워 둠
+    'circuit': 6,      # No.07 전기 회로
+    'ion': 7,          # No.08 이온 전도 감전
+    'conductor': 8,    # No.09 도체와 부도체
+    'plasma': 9,       # No.10 플라즈마
 }
-PAGE_COUNT = len(SCIENCE_PAGES)
-PAGE_STAGES = [1, 1, 2, 2, 2, 3, 3, 3, 3]  # 페이지마다 나오는 스테이지 (공책 옆 1~3 탭)
+BLANK_PAGES = {5}      # 늘 그대로 보이는 빈 페이지
+PAGE_COUNT = 10
+# 페이지마다 나오는 스테이지 (공책 옆 1~3 탭): 1~2쪽 1스테이지, 3~6쪽 2스테이지(6쪽은 빈 페이지), 7~10쪽 3스테이지
+PAGE_STAGES = [1, 1, 2, 2, 2, 2, 3, 3, 3, 3]

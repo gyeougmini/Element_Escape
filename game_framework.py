@@ -3,6 +3,10 @@ from pico2d import pico2d as pico2d_core  # SDL renderer에 접근하기 위해 
 from sdl2 import SDL_SetRenderDrawBlendMode, SDL_BLENDMODE_BLEND
 
 import science_book
+from dialogue import FONT_PATH
+from electric import ElectricBall
+from fire import Fireball
+from water import WaterBall
 
 # 화면(모드) 전환을 관리: 각 모드는 init, finish, handle_events, update(frame_time), draw 를 가짐
 # 모드의 draw는 그리기만 하고, clear_canvas/update_canvas는 여기서 호출
@@ -17,6 +21,13 @@ mode_changed = False
 fade_state = None
 fade_time = 0.0
 next_mode = None
+
+# 디버깅용: 게임 화면에서 F1을 누르면 카이의 불/물/전기 공격력이 DEBUG_DAMAGE가 됨 (다시 누르면 원래대로)
+#   F1은 각 모드의 충돌 박스 표시도 함께 켜고 끔
+DEBUG_DAMAGE = 100
+NORMAL_DAMAGES = {cls: cls.DAMAGE for cls in (Fireball, WaterBall, ElectricBall)}
+debug_power = False
+debug_font = None
 
 pending_events = []  # 이번 프레임에 모드가 처리할 입력 (take_events로 가져감)
 
@@ -42,6 +53,22 @@ def fade_to(mode):
 def quit():
     global running
     running = False
+
+
+def toggle_debug_power():
+    global debug_power
+    debug_power = not debug_power
+    for cls, damage in NORMAL_DAMAGES.items():
+        cls.DAMAGE = DEBUG_DAMAGE if debug_power else damage
+
+
+def draw_debug_power():
+    global debug_font
+    if not debug_power:
+        return
+    if debug_font is None:
+        debug_font = load_font(FONT_PATH, 16)
+    debug_font.draw(10, get_canvas_height() - 14, f'[F1 디버그] 공격력 {DEBUG_DAMAGE}', (255, 90, 90))
 
 
 def take_events():
@@ -77,6 +104,9 @@ def handle_events():
             quit()
         pending_events = []
         return
+    if hasattr(current_mode, 'kai') and any(event.type == SDL_KEYDOWN and event.key == SDLK_F1
+                                            for event in pending_events):
+        toggle_debug_power()  # 모드도 F1을 받아 충돌 박스 표시를 켜고 끔
     current_mode.handle_events()
 
 
@@ -127,6 +157,7 @@ def run(start_mode):
         current_mode.draw()
         if science_book_available():
             science_book.draw()
+            draw_debug_power()
         draw_fade()
         update_canvas()
         delay(0.01)
