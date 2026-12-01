@@ -1,5 +1,6 @@
 from pico2d import *
 
+import notice
 from electric import ELECTRIC_IMAGE
 
 # 전기 공격에 맞으면 켜지는 장치 (배전함, 테슬라 코일). 켜진 동안 electric.png 맨 아래 줄의 작은 스파크가 튐
@@ -31,6 +32,8 @@ class PowerSwitch:
         return False
 
     def on_electric_hit(self, damage):
+        if not self.on:
+            notice.request_science('circuit')  # 처음 켠 스위치면 과학 노트
         self.on = True
 
     def get_obstacle(self):
