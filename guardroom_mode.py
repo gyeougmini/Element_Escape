@@ -9,6 +9,7 @@ from collision import collide, draw_bb, push_out_offset
 from hud import ElementHud
 from ice import IceBlock
 from kai import Kai, DIRECTION_ROWS
+from notice import NoticeQueue
 from potion import Potion
 from rat import Rat, spawn_rats
 from storage_door import StorageDoor
@@ -76,6 +77,11 @@ LOCKS = [
 # guardroom_bg.png 기준 (left, top, right, bottom). 위쪽 끝(135)이 위쪽 벽의 아래쪽 끝
 CONTROL_ROOM_ENTRY_BOX = (830, 135, 898, 145)
 KAI_START_IMAGE_POS = (864, 650)  # 시작 위치: 오른쪽 아래 입구 안쪽 (위에서부터의 픽셀 좌표)
+# 공략 안내: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간). NoticeQueue로 차례로 하나씩 보여 줌
+START_HINTS = [('단말기 자물쇠 3개를 녹이면\n통제실 문이 열린다', 3.0, 0.6),
+               ('얼음과 상자는 불로 없애자\n물약이 든 상자도 있다', 3.0, 0.3)]
+UNLOCK_HINT = ('잠금 해제 ({}/3)', 1.6, 0.0)
+DOOR_OPEN_HINTS = [('통제실 문이 열렸다!\n오른쪽 위 문으로 나가자', 2.5, 0.2)]
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
 carried_stats = None  # 이전 단계에서 넘겨받은 (HP, 에너지), 없으면 처음 값
@@ -137,8 +143,27 @@ def all_unlocked():
     return all(lock.is_unlocked() for lock in locks)
 
 
+def update_hints(frame_time):
+    # 단말기를 하나 녹일 때마다 몇 개 남았는지, 다 녹이면 문이 열렸음을 안내함
+    global unlocked_count, door_hinted
+    count = sum(1 for lock in locks if lock.is_unlocked())
+    if count > unlocked_count:
+        unlocked_count = count
+        text, hold, delay = UNLOCK_HINT
+        if count < len(locks):
+            notices.interrupt((text.format(count), hold, delay))
+    if exit_door.is_open() and not door_hinted:
+        door_hinted = True
+        notices.interrupt(*DOOR_OPEN_HINTS)
+    notices.update(frame_time)
+
+
 def init():
     global background, exit_door, entry_bb, leaving, boxes, ices, locks, potions, rats, kai, hud
+    global notices, door_hinted, unlocked_count
+    notices = NoticeQueue(*START_HINTS)
+    door_hinted = False
+    unlocked_count = 0
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, GUARDROOM_IMAGE, None, GUARDROOM_OBSTACLES)
     # 오른쪽 위 통제실 문: 감방의 창고 문과 자리와 그림이 같아서 같은 시트를 씀
@@ -218,6 +243,7 @@ def update(frame_time):
     if exit_door.is_open() and not leaving and collide(kai.get_bb(), entry_bb):
         enter_warden_map()
     game_world.update(frame_time)
+    update_hints(frame_time)
     hud.update(frame_time, kai)
 
 
@@ -231,6 +257,7 @@ def draw():
         actor.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
+    notices.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
