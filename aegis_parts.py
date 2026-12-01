@@ -1,4 +1,5 @@
 import math
+import random
 
 from pico2d import *
 
@@ -179,6 +180,96 @@ class ChainShock:
                 Electric.bolt(x1, y1, x2, y2, 18)
         for x, y in self.points:
             Electric.spark(x, y, 0.8)
+
+
+# 페이즈 2: 바닥 배수구에서 흘러나온 물웅덩이 (타원)
+PUDDLE_RADIUS_X, PUDDLE_RADIUS_Y = 135, 82
+PUDDLE_FILL_TIME = 2.0      # 배수구에서 물이 흘러나와 다 퍼지는 시간
+PUDDLE_DRY_TIME = 2.5       # 페이즈 3에서 코어의 열로 말라 없어지는 시간
+PUDDLE_STRIP = 3            # 타원을 이 높이(px)의 가로 줄로 나눠 칠함
+WATER_COLOR = (60, 140, 210)
+WATER_ALPHA = 140
+RIPPLE_COLOR = (170, 220, 245)
+CURRENT_COLOR = (255, 215, 70)
+CURRENT_ALPHA = 170
+
+
+class Puddle:
+    """배수구에서 흘러나와 퍼지는 물웅덩이. 전기가 흐르면(electrify) 잠깐 노랗게 번쩍임"""
+
+    def __init__(self, x, y):
+        self.x, self.y = x, y        # 배수구 가운데 (캔버스 좌표)
+        self.level = 0.0             # 0: 없음 ~ 1: 다 퍼짐
+        self.filling = False
+        self.drying = False
+        self.current_time = 0.0      # 전기가 흐르는 남은 시간
+        self.anim_time = random.uniform(0, 1)
+        self.ripples = [(random.uniform(-0.7, 0.7), random.uniform(-0.6, 0.6)) for _ in range(5)]
+
+    def fill(self):
+        self.filling, self.drying = True, False
+
+    def dry(self):
+        self.filling, self.drying = False, True
+
+    def has_water(self):
+        return self.level > 0.3
+
+    def radii(self):
+        return PUDDLE_RADIUS_X * self.level, PUDDLE_RADIUS_Y * self.level
+
+    def contains(self, x, y):
+        """(x, y)가 웅덩이 안인지"""
+        rx, ry = self.radii()
+        if rx < 1 or ry < 1:
+            return False
+        return ((x - self.x) / rx) ** 2 + ((y - self.y) / ry) ** 2 <= 1
+
+    def get_hit_bb(self):
+        # 전기 공격이 닿는 곳: 타원 안쪽의 사각형
+        rx, ry = self.radii()
+        return (self.x - rx * 0.7, self.y - ry * 0.7, self.x + rx * 0.7, self.y + ry * 0.7)
+
+    def is_electrified(self):
+        return self.current_time > 0
+
+    def electrify(self, duration):
+        if self.has_water():
+            self.current_time = max(self.current_time, duration)
+
+    def update(self, frame_time):
+        self.anim_time += frame_time
+        self.current_time = max(0.0, self.current_time - frame_time)
+        if self.filling:
+            self.level = min(1.0, self.level + frame_time / PUDDLE_FILL_TIME)
+        elif self.drying:
+            self.level = max(0.0, self.level - frame_time / PUDDLE_DRY_TIME)
+
+    def draw(self):
+        rx, ry = self.radii()
+        if rx < 1 or ry < 1:
+            return
+        current = self.is_electrified() and int(self.anim_time * 20) % 2 == 0
+        color, alpha = (CURRENT_COLOR, CURRENT_ALPHA) if current else (WATER_COLOR, WATER_ALPHA)
+        # 타원을 가로 줄로 나눠 칠함
+        y = -ry
+        while y < ry:
+            mid = y + PUDDLE_STRIP / 2
+            half = rx * math.sqrt(max(0.0, 1 - (mid / ry) ** 2))
+            if half >= 1:
+                # draw_rectangle은 위아래 끝 줄을 모두 칠하므로 1px 줄여서 줄끼리 겹치지 않게 함
+                draw_rectangle(self.x - half, self.y + y, self.x + half, self.y + y + PUDDLE_STRIP - 1,
+                               *color, alpha, filled=True)
+            y += PUDDLE_STRIP
+        # 물결: 짧고 밝은 줄이 천천히 흔들림
+        for i, (fx, fy) in enumerate(self.ripples):
+            shift = math.sin(self.anim_time * 2 + i) * 6
+            x, y = self.x + fx * rx + shift, self.y + fy * ry
+            draw_rectangle(x - 7, y, x + 7, y + 1, *RIPPLE_COLOR, 160, filled=True)
+        if self.is_electrified():
+            for _ in range(3):
+                angle = random.uniform(0, math.tau)
+                Electric.spark(self.x + math.cos(angle) * rx * 0.6, self.y + math.sin(angle) * ry * 0.6, 0.6)
 
 
 class Shield:

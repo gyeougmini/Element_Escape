@@ -32,6 +32,8 @@ SPAWN_FLASH_TIME = 0.3
 AEGIS_IMAGE_POS = (512, 362)      # AEGIS 코어 그림의 가운데: 받침대 위에 떠 있음
 # 위성 포드 4개가 떠 있는 받침대 둘레의 작은 원판 가운데
 POD_IMAGE_POSITIONS = [(352, 288), (672, 288), (352, 544), (672, 544)]
+# 페이즈 2에 물이 흘러나오는 바닥 배수구 4곳 (가운데)
+DRAIN_IMAGE_POSITIONS = [(224, 224), (800, 224), (224, 608), (800, 608)]
 # 위쪽 AEGIS 화면의 '보호막' 표시등 4개: 살아 있는 위성 포드 수만큼 켜짐 (left, top, right, bottom)
 SHIELD_DOT_BOXES = [(616 + 14 * i, 102, 626 + 14 * i, 112) for i in range(4)]
 SHIELD_DOT_ON = (64, 200, 215)
@@ -145,6 +147,7 @@ def init():
         boss_font = load_font(FONT_PATH, 20)
     aegis = Aegis(background.to_canvas_x(AEGIS_IMAGE_POS[0]), background.to_canvas_y(AEGIS_IMAGE_POS[1]),
                   [(background.to_canvas_x(x), background.to_canvas_y(y)) for x, y in POD_IMAGE_POSITIONS],
+                  [(background.to_canvas_x(x), background.to_canvas_y(y)) for x, y in DRAIN_IMAGE_POSITIONS],
                   to_canvas_box(ROOM_BOX))
     update_hittables()
     game_world.electric_targets = []
@@ -204,6 +207,7 @@ def update(frame_time):
 def draw():
     background.draw()
     draw_shield_dots()
+    aegis.draw_floor()
     # 발이 위쪽에 있는 것부터 그려서 아래쪽(화면 앞쪽)이 위에 겹치게 함
     for actor in sorted([kai, aegis] + aegis.pods, key=lambda a: a.foot_y(), reverse=True):
         actor.draw()

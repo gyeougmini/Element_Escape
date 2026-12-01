@@ -63,6 +63,10 @@ DEATH_TIME = len(DEATH_COLS) / DEATH_FPS
 PHASE_CHANGE_COLS = {2: (6, 7), 3: (10, 11)}   # 3행
 PHASE_CHANGE_TIME = 1.4
 
+# 페이즈 2: 바닥 배수구 4곳에서 물이 흘러나와 웅덩이가 생김. 물을 내보내는 신호(3행 8~9열)를 보낸 뒤 흘러나옴
+FLOOD_COLS = (8, 9)
+FLOOD_TIME = 1.2
+
 # 패턴 사이에 쉬는 시간(초): 페이즈가 올라갈수록 짧아짐
 PATTERN_INTERVAL = {1: (2.6, 3.6), 2: (2.2, 3.0), 3: (1.6, 2.4)}
 FIRST_PATTERN_DELAY = 2.0
@@ -111,10 +115,11 @@ def target_body(target):
 class Aegis:
     image = None
 
-    def __init__(self, x, y, pod_positions, room_bounds):
+    def __init__(self, x, y, pod_positions, drain_positions, room_bounds):
         # (x, y): 코어 그림의 가운데 (받침대 위에 떠 있음). pod_positions: 위성 포드가 떠 있는 바닥 원판 가운데 4곳
+        # drain_positions: 페이즈 2에 물이 흘러나오는 바닥 배수구 가운데 4곳
         # room_bounds: 방 안쪽 (left, bottom, right, top). 레이저는 벽에서 멈춤
-        from aegis_parts import SatellitePod, Shield  # aegis_parts가 이 모듈의 그림 정보를 쓰므로 여기서 불러옴
+        from aegis_parts import SatellitePod, Shield, Puddle  # aegis_parts가 이 모듈의 그림 정보를 쓰므로 여기서 불러옴
         if Aegis.image is None:
             Aegis.image = load_image(AEGIS_IMAGE)
         self.x, self.y = x, y
@@ -123,6 +128,7 @@ class Aegis:
         for px, py in pod_positions:
             self.pods.append(SatellitePod(px, py, self.pods))
         self.shield = Shield(x, y)
+        self.puddles = [Puddle(px, py) for px, py in drain_positions]
         self.hp = self.max_hp = AEGIS_HP
         self.phase = 1
         self.state = 'idle'
@@ -273,6 +279,8 @@ class Aegis:
         self.state_time += frame_time
         for pod in self.pods:
             pod.update(frame_time)
+        for puddle in self.puddles:
+            puddle.update(frame_time)
         self.update_shield(frame_time)
         if self.is_dead():
             self.death_time += frame_time
@@ -297,6 +305,13 @@ class Aegis:
         if self.state_time >= PHASE_CHANGE_TIME:
             self.new_phase = self.phase
             self.next_pattern_time = FIRST_PATTERN_DELAY
+            # 페이즈 2가 시작되면 먼저 배수구로 물을 내보냄
+            self.set_state('flood' if self.phase == 2 else 'idle')
+
+    def update_flood(self, frame_time, target):
+        if self.state_time >= FLOOD_TIME:
+            for puddle in self.puddles:
+                puddle.fill()
             self.set_state('idle')
 
     def take_new_phase(self):
@@ -432,12 +447,19 @@ class Aegis:
             return row, LASER_FIRE_COLS[int(self.anim_time * IDLE_FPS * 2) % 2]
         if self.state == 'summon':
             return row, SUMMON_COLS[int(self.state_time * SUMMON_FPS) % len(SUMMON_COLS)]
+        if self.state == 'flood':
+            return STATUS_ROW, FLOOD_COLS[int(self.state_time * STATUS_FPS) % 2]
         return row, IDLE_COLS[int(self.anim_time * IDLE_FPS) % len(IDLE_COLS)]
 
     def draw_y(self):
         if self.is_dead():
             return self.y
         return self.y + math.sin(self.anim_time * 2 * math.pi / BOB_PERIOD) * BOB_AMPLITUDE
+
+    def draw_floor(self):
+        """바닥에 깔리는 물웅덩이 (core_mode가 캐릭터들보다 먼저 그림)"""
+        for puddle in self.puddles:
+            puddle.draw()
 
     def draw(self):
         row, col = self.frame()
