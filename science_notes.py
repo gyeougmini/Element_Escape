@@ -51,16 +51,16 @@ SCIENCE_NOTES = {
 }
 
 # 과학 노트 페이지(pages_all.png의 열 번호): 그 반응의 과학 노트 안내창이 나오면 페이지가 하나씩 채워짐
-# (급랭 생성은 페이지가 없어서 안내창만 나옴)
 SCIENCE_PAGES = {
     'combustion': 0,   # No.01 연소
     'melting': 1,      # No.02 융해
     'extinguish': 2,   # No.03 물로 불 끄기
     'steam': 3,        # No.04 증기 폭발
-    'circuit': 4,      # No.05 전기 회로
-    'ion': 5,          # No.06 이온 전도 감전
-    'conductor': 6,    # No.07 도체와 부도체
-    'plasma': 7,       # No.08 플라즈마
+    'quench': 4,       # No.05 급랭
+    'circuit': 5,      # No.06 전기 회로
+    'ion': 6,          # No.07 이온 전도 감전
+    'conductor': 7,    # No.08 도체와 부도체
+    'plasma': 8,       # No.09 플라즈마
 }
 PAGE_COUNT = len(SCIENCE_PAGES)
-PAGE_STAGES = [1, 1, 2, 2, 3, 3, 3, 3]  # 페이지마다 나오는 스테이지 (공책 옆 1~3 탭)
+PAGE_STAGES = [1, 1, 2, 2, 2, 3, 3, 3, 3]  # 페이지마다 나오는 스테이지 (공책 옆 1~3 탭)
