@@ -4,6 +4,7 @@ import random
 from pico2d import *
 
 import steam
+from circuit_puzzle import Electric
 
 # AEGIS: 스테이지 3 최종 보스, 연구소 중앙 방어 AI (HP 1000, 크기 192x192, 중앙 고정 코어 + 위성 포드 4개)
 #   페이즈 1 (HP 100~70%): 보호막 ON. 위성 포드 4개를 먼저 부숴야 코어에 피해가 들어감
@@ -66,6 +67,14 @@ PHASE_CHANGE_TIME = 1.4
 # 페이즈 2: 바닥 배수구 4곳에서 물이 흘러나와 웅덩이가 생김. 물을 내보내는 신호(3행 8~9열)를 보낸 뒤 흘러나옴
 FLOOD_COLS = (8, 9)
 FLOOD_TIME = 1.2
+
+# 페이즈 2 패턴: 바닥 전기. 충전하는 동안(3행 0~2열) 웅덩이 가장자리에 스파크가 튀며 예고하고,
+#   방출할 때(3행 3~5열) 모든 웅덩이에 전기가 흐름. 웅덩이 안에 서 있으면 피해 (젖지 않은 바닥으로 피해야 함)
+FLOOR_CHARGE_COLS = (0, 1, 2)
+FLOOR_SHOCK_COLS = (3, 4, 5)
+FLOOR_CHARGE_TIME = 1.3
+FLOOR_SHOCK_TIME = 0.8
+FLOOR_SHOCK_DAMAGE = 20
 
 # 패턴 사이에 쉬는 시간(초): 페이즈가 올라갈수록 짧아짐
 PATTERN_INTERVAL = {1: (2.6, 3.6), 2: (2.2, 3.0), 3: (1.6, 2.4)}
@@ -298,6 +307,8 @@ class Aegis:
     def start_phase_change(self):
         # HP가 한 번에 크게 줄어 페이즈를 건너뛰어도 한 단계씩 바뀜
         self.phase += 1
+        for puddle in self.puddles:
+            puddle.warning = False
         self.burn_time = self.burn_damage_left = self.wet_time = self.shock_time = 0.0
         self.set_state('phase_change')
 
@@ -325,6 +336,8 @@ class Aegis:
         patterns = ['laser']
         if self.drone_count < MAX_DRONES[self.phase]:
             patterns.append('summon')
+        if self.phase == 2 and any(puddle.has_water() for puddle in self.puddles):
+            patterns += ['floor_shock', 'floor_shock']  # 페이즈 2의 주 패턴이라 더 자주 고름
         return patterns
 
     def update_idle(self, frame_time, target):
@@ -346,6 +359,30 @@ class Aegis:
     def update_summon(self, frame_time, target):
         if self.state_time >= SUMMON_TIME:
             self.summons += MAX_DRONES[self.phase] - self.drone_count
+            self.set_state('idle')
+
+    # 페이즈 2 패턴: 바닥 전기
+    def start_floor_shock(self, target):
+        for puddle in self.puddles:
+            puddle.warning = puddle.has_water()
+        self.set_state('floor_charge')
+
+    def update_floor_charge(self, frame_time, target):
+        if self.state_time >= FLOOR_CHARGE_TIME:
+            for puddle in self.puddles:
+                puddle.warning = False
+                puddle.electrify(FLOOR_SHOCK_TIME)
+            self.set_state('floor_shock')
+
+    def update_floor_shock(self, frame_time, target):
+        # 전기가 흐르는 동안 웅덩이 안에 발이 있으면 맞음 (무적 시간이 있어 한 번만)
+        left, bottom, right, top = target.get_bb()
+        fx, fy = (left + right) / 2, (bottom + top) / 2
+        for puddle in self.puddles:
+            if puddle.is_electrified() and puddle.contains(fx, fy):
+                target.on_hit(0, 0, FLOOR_SHOCK_DAMAGE)
+                break
+        if self.state_time >= FLOOR_SHOCK_TIME:
             self.set_state('idle')
 
     def take_summons(self):
@@ -449,6 +486,11 @@ class Aegis:
             return row, SUMMON_COLS[int(self.state_time * SUMMON_FPS) % len(SUMMON_COLS)]
         if self.state == 'flood':
             return STATUS_ROW, FLOOD_COLS[int(self.state_time * STATUS_FPS) % 2]
+        if self.state == 'floor_charge':
+            step = int(self.state_time / FLOOR_CHARGE_TIME * len(FLOOR_CHARGE_COLS))
+            return STATUS_ROW, FLOOR_CHARGE_COLS[min(step, len(FLOOR_CHARGE_COLS) - 1)]
+        if self.state == 'floor_shock':
+            return STATUS_ROW, FLOOR_SHOCK_COLS[int(self.state_time * STATUS_FPS * 2) % len(FLOOR_SHOCK_COLS)]
         return row, IDLE_COLS[int(self.anim_time * IDLE_FPS) % len(IDLE_COLS)]
 
     def draw_y(self):
@@ -475,6 +517,11 @@ class Aegis:
             self.draw_laser_warning()
         elif self.state == 'laser':
             self.draw_lasers()
+        elif self.state == 'floor_shock':
+            # 받침대 아래로 흘러간 전기가 바닥 전선을 따라 웅덩이로 퍼지는 모습
+            for puddle in self.puddles:
+                if puddle.is_electrified():
+                    Electric.bolt(self.x, self.ground_y(), puddle.x, puddle.y, 14)
 
     def draw_laser_warning(self):
         # 레이저가 나갈 자리를 깜빡이는 점선으로, 사거리를 원으로 보여 줌

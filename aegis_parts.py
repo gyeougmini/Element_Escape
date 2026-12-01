@@ -203,6 +203,7 @@ class Puddle:
         self.filling = False
         self.drying = False
         self.current_time = 0.0      # 전기가 흐르는 남은 시간
+        self.warning = False         # 곧 AEGIS가 전기를 흘린다는 예고 (가장자리에 스파크가 튐)
         self.anim_time = random.uniform(0, 1)
         self.ripples = [(random.uniform(-0.7, 0.7), random.uniform(-0.6, 0.6)) for _ in range(5)]
 
@@ -266,6 +267,9 @@ class Puddle:
             shift = math.sin(self.anim_time * 2 + i) * 6
             x, y = self.x + fx * rx + shift, self.y + fy * ry
             draw_rectangle(x - 7, y, x + 7, y + 1, *RIPPLE_COLOR, 160, filled=True)
+        if self.warning and int(self.anim_time * 12) % 2 == 0:
+            angle = random.uniform(0, math.tau)
+            Electric.spark(self.x + math.cos(angle) * rx, self.y + math.sin(angle) * ry, 0.45)
         if self.is_electrified():
             for _ in range(3):
                 angle = random.uniform(0, math.tau)
