@@ -2,8 +2,10 @@ from pico2d import *
 
 import game_framework
 import game_world
-from background import Background, WALL, OBJECT
+from aegis import Aegis
+from background import Background, WALL
 from collision import draw_bb, push_out_offset
+from dialogue import FONT_PATH
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
 
@@ -16,12 +18,21 @@ CORE_OBSTACLES = [
     (0, 705, 1024, 768, WALL),   # 아래 (오른쪽 아래 입구 포함)
     (0, 0, 64, 768, WALL),       # 왼쪽
     (960, 0, 1024, 768, WALL),   # 오른쪽
-    # 가운데 코어 받침대 (둘레의 작은 원판과 전선은 바닥이라 지나갈 수 있음)
-    (400, 362, 628, 490, OBJECT),
 ]
+# 가운데 코어 받침대 (둘레의 작은 원판과 전선은 바닥이라 지나갈 수 있음)
+# 받침대는 낮아서 공격은 그 위로 날아가 AEGIS 코어에 맞으므로, game_world.obstacles에는 넣지 않고 이동할 때만 막음
+PEDESTAL_BOX = (400, 362, 628, 490)
+AEGIS_IMAGE_POS = (512, 362)      # AEGIS 코어 그림의 가운데: 받침대 위에 떠 있음
 KAI_START_IMAGE_POS = (864, 660)  # 시작 위치: 오른쪽 아래 입구 안쪽 발판 (위에서부터의 픽셀 좌표)
+# 보스 HP 바 (화면 위쪽 가운데, 캔버스 좌표)
+BOSS_BAR_WIDTH = 460
+BOSS_BAR_HEIGHT = 12
+BOSS_BAR_TOP_MARGIN = 44
+BOSS_NAME = 'AEGIS'
+PHASE_MARK_RATIOS = (0.70, 0.35)  # 페이즈가 바뀌는 HP 자리
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
+boss_font = None
 carried_stats = None  # 이전 단계에서 넘겨받은 (HP, 에너지, 물/전기의 초능력을 얻었는지), 없으면 처음 값
 # 디버깅용: 이전 단계 없이 중앙 코어실부터 시작하면(Element_Escape.py에서 바로 실행) 물/전기 공격을 가진 상태로 시작
 DEBUG_START_WITH_POWERS = True
@@ -33,20 +44,49 @@ def carry_over(kai):
     carried_stats = (kai.hp, kai.energy, kai.water_unlocked, kai.electric_unlocked)
 
 
+def to_canvas_box(box):
+    left, top, right, bottom = box
+    return (background.to_canvas_x(left), background.to_canvas_y(bottom),
+            background.to_canvas_x(right), background.to_canvas_y(top))
+
+
 def update_obstacles():
     game_world.obstacles = background.get_obstacles()
 
 
 def obstacle_bbs():
-    return [bb for bb, _, _ in game_world.obstacles]
+    # 걸어서 지나갈 수 없는 곳: 공격이 부딪히는 장애물 + 코어 받침대
+    return [bb for bb, _, _ in game_world.obstacles] + [pedestal_bb]
+
+
+def draw_boss_bar():
+    # 화면 위쪽 가운데에 보스 이름과 남은 HP, 페이즈가 바뀌는 자리
+    if aegis.is_death_done():
+        return
+    center_x = get_canvas_width() / 2
+    top = get_canvas_height() - BOSS_BAR_TOP_MARGIN
+    left = center_x - BOSS_BAR_WIDTH / 2
+    bottom = top - BOSS_BAR_HEIGHT
+    boss_font.draw(left, top + 12, BOSS_NAME, (235, 235, 235))
+    draw_rectangle(left - 2, bottom - 2, left + BOSS_BAR_WIDTH + 2, top + 2, 20, 20, 25, 230, filled=True)
+    ratio = aegis.hp_ratio()
+    if ratio > 0:
+        draw_rectangle(left, bottom, left + BOSS_BAR_WIDTH * ratio, top, 200, 40, 40, 255, filled=True)
+    for mark in PHASE_MARK_RATIOS:
+        x = left + BOSS_BAR_WIDTH * mark
+        draw_rectangle(x - 1, bottom, x + 1, top, 240, 200, 80, 255, filled=True)
 
 
 def init():
-    global background, kai, hud
+    global background, kai, hud, aegis, pedestal_bb, boss_font
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, CORE_IMAGE, None, CORE_OBSTACLES)
+    pedestal_bb = to_canvas_box(PEDESTAL_BOX)
     update_obstacles()
-    game_world.hittables = []
+    if boss_font is None:
+        boss_font = load_font(FONT_PATH, 20)
+    aegis = Aegis(background.to_canvas_x(AEGIS_IMAGE_POS[0]), background.to_canvas_y(AEGIS_IMAGE_POS[1]))
+    game_world.hittables = [aegis]
     game_world.electric_targets = []
     game_world.plasma_targets = []
     hud = ElementHud()
@@ -90,16 +130,23 @@ def update(frame_time):
         kai.x += offset[0]
         kai.y += offset[1]
     kai.update(frame_time, obstacle_bbs())
+    aegis.update(frame_time, kai)
+    # 쓰러지면 공격이 지나감
+    game_world.hittables = [] if aegis.is_invulnerable() else [aegis]
     game_world.update(frame_time)
     hud.update(frame_time, kai)
 
 
 def draw():
     background.draw()
-    kai.draw()
+    # 발이 위쪽에 있는 것부터 그려서 아래쪽(화면 앞쪽)이 위에 겹치게 함
+    for actor in sorted([kai, aegis], key=lambda a: a.foot_y(), reverse=True):
+        actor.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
+    draw_boss_bar()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
         draw_bb(kai.get_bb())
+        draw_bb(aegis.get_hit_bb())
