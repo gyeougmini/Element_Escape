@@ -2,7 +2,9 @@ import math
 
 from pico2d import *
 
+import game_world
 from aegis import AEGIS_IMAGE, FRAME_SIZE, SHEET_HEIGHT
+from circuit_puzzle import Electric
 
 # AEGIS의 부품들: 위성 포드, 보호막 (그림은 모두 aegis_all.png)
 #   4행 9~12열 보호막 / 13~14열 보호막에 공격이 막힘(물결) / 15열 금이 감 / 16~19열 깨짐
@@ -38,7 +40,8 @@ POD_HIT_HALF_WIDTH, POD_HIT_BOTTOM, POD_HIT_TOP = 28, -24, 26  # 포드 그림 �
 POD_HP = 60
 POD_FLASH_TIME = 0.12
 POD_WET_TIME = 4.0          # 물에 맞으면 이 시간 동안 젖어서 합선
-POD_SHOCK_TIME = 0.35       # 감전으로 지직거린 뒤 폭발
+POD_SHOCK_TIME = 0.35       # 연쇄 감전으로 지직거린 뒤 폭발
+CHAIN_TIME = 0.45           # 포드끼리 이어진 번개를 보여주는 시간
 
 _sheet = None
 
@@ -52,7 +55,8 @@ def sheet():
 
 
 class SatellitePod:
-    """AEGIS의 위성 포드 (HP 60): 살아 있는 동안 코어의 보호막을 유지함. 물에 맞으면 젖어서 합선됨"""
+    """AEGIS의 위성 포드 (HP 60): 살아 있는 동안 코어의 보호막을 유지함.
+    물에 맞으면 젖어서 합선되고, 젖은 포드에 전기를 맞히면 젖어 있는 포드 전부에 연쇄 감전이 일어나 한꺼번에 부서짐"""
     def __init__(self, x, y, group):
         # (x, y): 포드가 떠 있는 바닥 원판 가운데. group: 같은 보스의 포드 목록 (연쇄 감전에 씀)
         self.x, self.ground_y = x, y
@@ -62,7 +66,7 @@ class SatellitePod:
         self.anim_time = len(group) * 0.3  # 포드마다 떠 있는 박자가 어긋나도록
         self.flash_time = 0.0
         self.wet_time = 0.0
-        self.shock_time = 0.0       # 감전으로 지직거리는 중 (끝나면 폭발)
+        self.shock_time = 0.0       # 연쇄 감전으로 지직거리는 중 (끝나면 폭발)
         self.death_time = 0.0
 
     def is_dead(self):
@@ -101,6 +105,15 @@ class SatellitePod:
             self.wet_time = POD_WET_TIME
 
     def on_electric_hit(self, dir_x, dir_y, damage):
+        if self.is_destroyed():
+            return
+        if self.is_wet():
+            # 연쇄 감전: 젖어 있는 포드 전부가 지직거리다 한꺼번에 터짐
+            wet_pods = [pod for pod in self.group if pod.is_wet() and not pod.is_destroyed()]
+            for pod in wet_pods:
+                pod.short_out()
+            game_world.add(ChainShock([(pod.x, pod.y) for pod in wet_pods]))
+            return
         self.take_damage(damage)
 
     def on_plasma_hit(self, dir_x, dir_y, damage):
@@ -145,6 +158,27 @@ class SatellitePod:
         size = SMALL_SIZE * POD_SCALE
         sheet().clip_draw(SMALL_LEFT + self.current_col() * SMALL_SIZE, POD_CLIP_BOTTOM,
                           SMALL_SIZE, SMALL_SIZE, self.x, y, size, size)
+
+
+class ChainShock:
+    """연쇄 감전: 젖은 포드들 사이를 번개가 이어 줌 (그림만)"""
+
+    def __init__(self, points):
+        self.points = points
+        self.time = 0.0
+        self.alive = True
+
+    def update(self, frame_time):
+        self.time += frame_time
+        if self.time >= CHAIN_TIME:
+            self.alive = False
+
+    def draw(self):
+        for (x1, y1), (x2, y2) in zip(self.points, self.points[1:] + self.points[:1]):
+            if (x1, y1) != (x2, y2):
+                Electric.bolt(x1, y1, x2, y2, 18)
+        for x, y in self.points:
+            Electric.spark(x, y, 0.8)
 
 
 class Shield:
