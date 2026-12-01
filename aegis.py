@@ -85,6 +85,11 @@ BEAM_FRAMES, WARN_FIRST_COL = 4, 4
 LASER_FPS = 16
 BEAM_THICKNESS = 22
 
+# 공통 패턴: 경비 드론 소환. 신호를 보낸 뒤 방 위쪽 양 끝에서 드론이 날아옴 (core_mode가 take_summons로 가져가 만듦)
+SUMMON_TIME = 1.2
+SUMMON_FPS = 6
+MAX_DRONES = {1: 2, 2: 2, 3: 3}   # 페이즈별로 방에 있을 수 있는 드론 수 (이보다 적을 때만 소환)
+
 
 def segment_distance(px, py, x1, y1, x2, y2):
     dx, dy = x2 - x1, y2 - y1
@@ -128,6 +133,8 @@ class Aegis:
         self.next_pattern_time = FIRST_PATTERN_DELAY
         self.laser_angle = 0.0      # 첫째 레이저 줄기의 각도 (라디안)
         self.laser_spin = 1         # 1: 반시계, -1: 시계 방향
+        self.drone_count = 0        # 방에 있는 드론 수 (core_mode가 매 프레임 알려 줌)
+        self.summons = 0            # 아직 core_mode가 가져가지 않은 소환 요청 수
 
     # ---- 상태 ----
     def is_dead(self):
@@ -276,7 +283,10 @@ class Aegis:
     # ---- 패턴 ----
     def patterns(self):
         """지금 페이즈에서 쓸 수 있는 패턴"""
-        return ['laser']
+        patterns = ['laser']
+        if self.drone_count < MAX_DRONES[self.phase]:
+            patterns.append('summon')
+        return patterns
 
     def update_idle(self, frame_time, target):
         self.next_pattern_time -= frame_time
@@ -289,6 +299,20 @@ class Aegis:
 
     def update_dead(self, frame_time, target):
         pass
+
+    # 공통 패턴: 경비 드론 소환
+    def start_summon(self, target):
+        self.set_state('summon')
+
+    def update_summon(self, frame_time, target):
+        if self.state_time >= SUMMON_TIME:
+            self.summons += MAX_DRONES[self.phase] - self.drone_count
+            self.set_state('idle')
+
+    def take_summons(self):
+        """소환할 드론 수를 가져감 (가져가면 0이 됨)"""
+        summons, self.summons = self.summons, 0
+        return summons
 
     # 공통 패턴: 레이저 360도 회전
     def laser_origin(self):
@@ -374,6 +398,8 @@ class Aegis:
             return row, LASER_CHARGE_COLS[min(int(self.state_time / (LASER_CHARGE_TIME / 2)), 1)]
         if self.state == 'laser':
             return row, LASER_FIRE_COLS[int(self.anim_time * IDLE_FPS * 2) % 2]
+        if self.state == 'summon':
+            return row, SUMMON_COLS[int(self.state_time * SUMMON_FPS) % len(SUMMON_COLS)]
         return row, IDLE_COLS[int(self.anim_time * IDLE_FPS) % len(IDLE_COLS)]
 
     def draw_y(self):

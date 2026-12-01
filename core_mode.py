@@ -4,8 +4,10 @@ import game_framework
 import game_world
 from aegis import Aegis
 from background import Background, WALL
+from circuit_puzzle import Electric
 from collision import draw_bb, push_out_offset
 from dialogue import FONT_PATH
+from drone import Drone
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
 
@@ -23,6 +25,10 @@ CORE_OBSTACLES = [
 # 받침대는 낮아서 공격은 그 위로 날아가 AEGIS 코어에 맞으므로, game_world.obstacles에는 넣지 않고 이동할 때만 막음
 PEDESTAL_BOX = (400, 362, 628, 490)
 ROOM_BOX = (64, 130, 960, 705)    # 방 안쪽 (AEGIS의 레이저가 벽에서 멈춤)
+# AEGIS가 소환한 경비 드론이 나타나는 곳: 왼쪽 위 서버 랙 앞, 오른쪽 위 합금 출구 앞 (그림자 가운데)
+DRONE_SPAWN_IMAGE_POSITIONS = [(160, 190), (864, 190), (512, 190)]
+DRONE_BOUNDS = (80, 170, 944, 690)   # 드론이 날아다닐 수 있는 범위 (left, top, right, bottom)
+SPAWN_FLASH_TIME = 0.3
 AEGIS_IMAGE_POS = (512, 362)      # AEGIS 코어 그림의 가운데: 받침대 위에 떠 있음
 # 위성 포드 4개가 떠 있는 받침대 둘레의 작은 원판 가운데
 POD_IMAGE_POSITIONS = [(352, 288), (672, 288), (352, 544), (672, 544)]
@@ -66,9 +72,37 @@ def obstacle_bbs():
     return [bb for bb, _, _ in game_world.obstacles] + [pedestal_bb] + [pod.get_bb() for pod in aegis.alive_pods()]
 
 
+class SpawnFlash:
+    """드론이 소환되는 자리에서 번쩍이는 전기 섬광"""
+
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+        self.time = 0.0
+        self.alive = True
+
+    def update(self, frame_time):
+        self.time += frame_time
+        if self.time >= SPAWN_FLASH_TIME:
+            self.alive = False
+
+    def draw(self):
+        Electric.flash(self.x, self.y, min(2, int(self.time / SPAWN_FLASH_TIME * 3)), 1.6)
+        Electric.spark(self.x, self.y, 0.8)
+
+
 def update_hittables():
-    # 살아 있는 위성 포드와 코어 (쓰러지면 공격이 지나감)
-    game_world.hittables = aegis.alive_pods() + ([] if aegis.is_invulnerable() else [aegis])
+    # 살아 있는 위성 포드, 드론과 코어 (쓰러지면 공격이 지나감)
+    game_world.hittables = (aegis.alive_pods() + [drone for drone in drones if not drone.is_dead()]
+                            + ([] if aegis.is_invulnerable() else [aegis]))
+
+
+def spawn_drones(count):
+    # 소환 자리에 차례로 드론을 만듦
+    bounds = to_canvas_box(DRONE_BOUNDS)
+    for x, y in DRONE_SPAWN_IMAGE_POSITIONS[:count]:
+        cx, cy = background.to_canvas_x(x), background.to_canvas_y(y)
+        drones.append(Drone(cx, cy, bounds))
+        game_world.add(SpawnFlash(cx, cy + 30))
 
 
 def draw_shield_dots():
@@ -101,10 +135,11 @@ def draw_boss_bar():
 
 
 def init():
-    global background, kai, hud, aegis, pedestal_bb, boss_font
+    global background, kai, hud, aegis, pedestal_bb, boss_font, drones
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, CORE_IMAGE, None, CORE_OBSTACLES)
     pedestal_bb = to_canvas_box(PEDESTAL_BOX)
+    drones = []
     update_obstacles()
     if boss_font is None:
         boss_font = load_font(FONT_PATH, 20)
@@ -155,7 +190,12 @@ def update(frame_time):
         kai.x += offset[0]
         kai.y += offset[1]
     kai.update(frame_time, obstacle_bbs())
+    aegis.drone_count = len(drones)
     aegis.update(frame_time, kai)
+    spawn_drones(aegis.take_summons())
+    for drone in drones:
+        drone.update(frame_time, obstacle_bbs(), kai)
+    drones[:] = [drone for drone in drones if drone.alive]
     update_hittables()
     game_world.update(frame_time)
     hud.update(frame_time, kai)
@@ -167,6 +207,8 @@ def draw():
     # 발이 위쪽에 있는 것부터 그려서 아래쪽(화면 앞쪽)이 위에 겹치게 함
     for actor in sorted([kai, aegis] + aegis.pods, key=lambda a: a.foot_y(), reverse=True):
         actor.draw()
+    for drone in sorted(drones, key=lambda a: a.foot_y(), reverse=True):
+        drone.draw()  # 날아다니므로 바닥의 캐릭터들 위에 그림
     aegis.draw_attacks()
     game_world.draw()
     hud.draw(kai.active_elements())
@@ -178,3 +220,6 @@ def draw():
         draw_bb(aegis.get_hit_bb())
         for pod in aegis.alive_pods():
             draw_bb(pod.get_hit_bb())
+        for drone in drones:
+            draw_bb(drone.get_hit_bb())
+            drone.draw_chase_range()
