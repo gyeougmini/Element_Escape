@@ -76,6 +76,16 @@ FLOOR_CHARGE_TIME = 1.3
 FLOOR_SHOCK_TIME = 0.8
 FLOOR_SHOCK_DAMAGE = 20
 
+# 페이즈 3: 코어가 과열되어 ION_CYCLE마다 ION_WINDOW 동안 '이온화' 상태가 됨 (패턴과 상관없이 계속 돎)
+#   이온화되기 직전 ION_WARN_TIME 동안은 주황 고리(3행 12~13열)로 예고, 이온화 상태는 3행 14~17열
+#   페이즈 3이 시작되면 코어의 열로 바닥의 물웅덩이가 말라 없어짐
+ION_CYCLE = 3.0
+ION_WINDOW = 1.0
+ION_WARN_TIME = 0.6
+OVERHEAT_COLS = (12, 13)
+ION_COLS = (14, 15, 16, 17)
+ION_FPS = 10
+
 # 패턴 사이에 쉬는 시간(초): 페이즈가 올라갈수록 짧아짐
 PATTERN_INTERVAL = {1: (2.6, 3.6), 2: (2.2, 3.0), 3: (1.6, 2.4)}
 FIRST_PATTERN_DELAY = 2.0
@@ -158,6 +168,7 @@ class Aegis:
         self.rat_count = 0          # 방에 있는 실험쥐 수 (core_mode가 매 프레임 알려 줌)
         self.rat_summons = 0
         self.new_phase = None       # 막 시작된 페이즈 (core_mode가 take_new_phase로 가져가 안내를 띄움)
+        self.ion_clock = 0.0        # 페이즈 3의 과열 주기 시계 (0 ~ ION_CYCLE)
 
     # ---- 상태 ----
     def is_dead(self):
@@ -187,6 +198,14 @@ class Aegis:
             self.shield.block()
             return True
         return False
+
+    def is_ionized(self):
+        return self.phase == 3 and self.state != 'phase_change' and self.ion_clock >= ION_CYCLE - ION_WINDOW
+
+    def is_overheating(self):
+        # 이온화되기 직전의 예고
+        start = ION_CYCLE - ION_WINDOW - ION_WARN_TIME
+        return self.phase == 3 and self.state != 'phase_change' and start <= self.ion_clock < ION_CYCLE - ION_WINDOW
 
     def hp_ratio(self):
         return self.hp / self.max_hp
@@ -304,6 +323,8 @@ class Aegis:
             setattr(self, name, max(0.0, getattr(self, name) - frame_time))
         if self.target_phase() > self.phase and self.state != 'phase_change':
             self.start_phase_change()
+        if self.phase == 3 and self.state != 'phase_change':
+            self.ion_clock = (self.ion_clock + frame_time) % ION_CYCLE
         getattr(self, 'update_' + self.state)(frame_time, target)
 
     # ---- 페이즈 전환 ----
@@ -312,6 +333,8 @@ class Aegis:
         self.phase += 1
         for puddle in self.puddles:
             puddle.warning = False
+            if self.phase == 3:
+                puddle.dry()  # 과열된 코어의 열로 물웅덩이가 마름
         self.burn_time = self.burn_damage_left = self.wet_time = self.shock_time = 0.0
         self.set_state('phase_change')
 
@@ -480,6 +503,10 @@ class Aegis:
             if int(self.state_time * 10) % 2 == 0:
                 return STATUS_ROW, second
             return row, IDLE_COLS[0]
+        if self.is_ionized():
+            return STATUS_ROW, ION_COLS[int(self.anim_time * ION_FPS) % len(ION_COLS)]
+        if self.is_overheating():
+            return STATUS_ROW, OVERHEAT_COLS[int(self.anim_time * STATUS_FPS) % 2]
         if self.flash_time > 0:
             return row, HIT_COLS[0 if self.flash_time > FLASH_TIME / 2 else 1]
         if self.shock_time > 0:
