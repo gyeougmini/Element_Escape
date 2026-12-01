@@ -106,6 +106,7 @@ BEAM_THICKNESS = 22
 SUMMON_TIME = 1.2
 SUMMON_FPS = 6
 MAX_DRONES = {1: 2, 2: 2, 3: 3}   # 페이즈별로 방에 있을 수 있는 드론 수 (이보다 적을 때만 소환)
+MAX_RATS = {1: 0, 2: 4, 3: 2}     # 페이즈 2부터는 배수구에서 실험쥐도 기어 나옴
 
 
 def segment_distance(px, py, x1, y1, x2, y2):
@@ -154,6 +155,8 @@ class Aegis:
         self.laser_spin = 1         # 1: 반시계, -1: 시계 방향
         self.drone_count = 0        # 방에 있는 드론 수 (core_mode가 매 프레임 알려 줌)
         self.summons = 0            # 아직 core_mode가 가져가지 않은 소환 요청 수
+        self.rat_count = 0          # 방에 있는 실험쥐 수 (core_mode가 매 프레임 알려 줌)
+        self.rat_summons = 0
         self.new_phase = None       # 막 시작된 페이즈 (core_mode가 take_new_phase로 가져가 안내를 띄움)
 
     # ---- 상태 ----
@@ -323,6 +326,7 @@ class Aegis:
         if self.state_time >= FLOOD_TIME:
             for puddle in self.puddles:
                 puddle.fill()
+            self.rat_summons += MAX_RATS[self.phase] - self.rat_count  # 물과 함께 실험쥐가 쏟아져 나옴
             self.set_state('idle')
 
     def take_new_phase(self):
@@ -334,7 +338,7 @@ class Aegis:
     def patterns(self):
         """지금 페이즈에서 쓸 수 있는 패턴"""
         patterns = ['laser']
-        if self.drone_count < MAX_DRONES[self.phase]:
+        if self.drone_count < MAX_DRONES[self.phase] or self.rat_count < MAX_RATS[self.phase]:
             patterns.append('summon')
         if self.phase == 2 and any(puddle.has_water() for puddle in self.puddles):
             patterns += ['floor_shock', 'floor_shock']  # 페이즈 2의 주 패턴이라 더 자주 고름
@@ -358,7 +362,8 @@ class Aegis:
 
     def update_summon(self, frame_time, target):
         if self.state_time >= SUMMON_TIME:
-            self.summons += MAX_DRONES[self.phase] - self.drone_count
+            self.summons += max(0, MAX_DRONES[self.phase] - self.drone_count)
+            self.rat_summons += max(0, MAX_RATS[self.phase] - self.rat_count)
             self.set_state('idle')
 
     # 페이즈 2 패턴: 바닥 전기
@@ -388,6 +393,11 @@ class Aegis:
     def take_summons(self):
         """소환할 드론 수를 가져감 (가져가면 0이 됨)"""
         summons, self.summons = self.summons, 0
+        return summons
+
+    def take_rat_summons(self):
+        """배수구에서 나올 실험쥐 수를 가져감 (가져가면 0이 됨)"""
+        summons, self.rat_summons = self.rat_summons, 0
         return summons
 
     # 공통 패턴: 레이저 360도 회전

@@ -1,5 +1,7 @@
 from pico2d import *
 
+import random
+
 import game_framework
 import game_world
 from aegis import Aegis
@@ -10,6 +12,7 @@ from dialogue import FONT_PATH
 from drone import Drone
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
+from rat import Rat
 
 # 중앙 코어실(core_bg.png): 스테이지 3의 격리 실험실에서 중앙 코어 문으로 들어오면 나오는 단계 (AEGIS 보스 방)
 CORE_IMAGE = 'sprite_sheet/sprite_sheet_bg/core_bg.png'
@@ -29,6 +32,7 @@ ROOM_BOX = (64, 130, 960, 705)    # 방 안쪽 (AEGIS의 레이저가 벽에서 
 DRONE_SPAWN_IMAGE_POSITIONS = [(160, 190), (864, 190), (512, 190)]
 DRONE_BOUNDS = (80, 170, 944, 690)   # 드론이 날아다닐 수 있는 범위 (left, top, right, bottom)
 SPAWN_FLASH_TIME = 0.3
+RAT_CHASE_RANGE = 320  # 배수구에서 나온 실험쥐는 AEGIS의 명령을 받아 멀리서도 카이를 쫓음
 AEGIS_IMAGE_POS = (512, 362)      # AEGIS 코어 그림의 가운데: 받침대 위에 떠 있음
 # 위성 포드 4개가 떠 있는 받침대 둘레의 작은 원판 가운데
 POD_IMAGE_POSITIONS = [(352, 288), (672, 288), (352, 544), (672, 544)]
@@ -95,6 +99,7 @@ class SpawnFlash:
 def update_hittables():
     # 살아 있는 위성 포드, 드론과 코어 (쓰러지면 공격이 지나감)
     game_world.hittables = (aegis.alive_pods() + [drone for drone in drones if not drone.is_dead()]
+                            + [rat for rat in rats if not rat.is_dead()]
                             + ([] if aegis.is_dead() else [aegis]))
 
 
@@ -105,6 +110,17 @@ def spawn_drones(count):
         cx, cy = background.to_canvas_x(x), background.to_canvas_y(y)
         drones.append(Drone(cx, cy, bounds))
         game_world.add(SpawnFlash(cx, cy + 30))
+
+
+def spawn_rats(count):
+    # 배수구에서 실험쥐가 기어 나옴 (배수구마다 돌아가며)
+    drains = random.sample(aegis.puddles, len(aegis.puddles))
+    for i in range(count):
+        drain = drains[i % len(drains)]
+        rat = Rat(0, 0)
+        rat.CHASE_RANGE = RAT_CHASE_RANGE
+        rat.place_feet_at(drain.x + random.uniform(-12, 12), drain.y + random.uniform(-8, 8))
+        rats.append(rat)
 
 
 def draw_shield_dots():
@@ -137,11 +153,12 @@ def draw_boss_bar():
 
 
 def init():
-    global background, kai, hud, aegis, pedestal_bb, boss_font, drones
+    global background, kai, hud, aegis, pedestal_bb, boss_font, drones, rats
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, CORE_IMAGE, None, CORE_OBSTACLES)
     pedestal_bb = to_canvas_box(PEDESTAL_BOX)
     drones = []
+    rats = []
     update_obstacles()
     if boss_font is None:
         boss_font = load_font(FONT_PATH, 20)
@@ -194,11 +211,17 @@ def update(frame_time):
         kai.y += offset[1]
     kai.update(frame_time, obstacle_bbs())
     aegis.drone_count = len(drones)
+    aegis.rat_count = len(rats)
     aegis.update(frame_time, kai)
     spawn_drones(aegis.take_summons())
+    spawn_rats(aegis.take_rat_summons())
     for drone in drones:
         drone.update(frame_time, obstacle_bbs(), kai)
+    for rat in rats:
+        rat.update(frame_time, obstacle_bbs(), kai)
+        rat.touch(kai)
     drones[:] = [drone for drone in drones if drone.alive]
+    rats[:] = [rat for rat in rats if rat.alive]
     update_hittables()
     game_world.update(frame_time)
     hud.update(frame_time, kai)
@@ -209,7 +232,7 @@ def draw():
     draw_shield_dots()
     aegis.draw_floor()
     # 발이 위쪽에 있는 것부터 그려서 아래쪽(화면 앞쪽)이 위에 겹치게 함
-    for actor in sorted([kai, aegis] + aegis.pods, key=lambda a: a.foot_y(), reverse=True):
+    for actor in sorted([kai, aegis] + aegis.pods + rats, key=lambda a: a.foot_y(), reverse=True):
         actor.draw()
     for drone in sorted(drones, key=lambda a: a.foot_y(), reverse=True):
         drone.draw()  # 날아다니므로 바닥의 캐릭터들 위에 그림
