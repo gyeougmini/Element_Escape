@@ -76,6 +76,7 @@ def bb_center(bb):
 
 
 class Brute:
+    HURT_SOUND = 'brute_hurt'  # 낮은 신음
     image = None
 
     def __init__(self, x, y, left_x, right_x, start_dir=1, route=None, sight=None):
@@ -289,6 +290,7 @@ class Brute:
             self.face(tx - self.x, ty - self.y)
             self.struck = False
             self.set_state('attack')
+            sound.play('brute_attack')  # 포효하다 ATTACK_WINDUP 뒤 내려찍는 쿵 소리
             return
         if not collide(self.get_bb(), target.get_bb()):
             # 물길 건너편이면 다리를 거쳐 감
@@ -309,8 +311,7 @@ class Brute:
         tx, ty = bb_center(target.get_bb())
         length = math.hypot(tx - x, ty - y)
         dir_x, dir_y = ((tx - x) / length, (ty - y) / length) if length else (0, -1)
-        if target.on_hit(dir_x, dir_y, damage):
-            sound.play('enemy_smash')
+        target.on_hit(dir_x, dir_y, damage)
 
     def touch(self, target):
         """카이와 발이 부딪혔으면 밀어내며 피해를 줌"""
