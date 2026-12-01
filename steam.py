@@ -4,6 +4,7 @@ import os
 from pico2d import *
 
 import game_world
+import notice
 
 # 증기 폭발: '불타는' 적이 물 공격에 맞거나 '젖은' 적이 불 공격에 맞으면 일어남
 #   기존 상태(불타는/젖음)가 풀리고, 적은 공격이 날아온 방향(맞은 반대쪽)으로 보통보다 멀리 밀려남
@@ -85,6 +86,7 @@ class SteamExplosion:
 
 def explode_at(enemy, dir_x, dir_y):
     """enemy 자리에서 증기 폭발을 일으킴. 증기는 밀려나는 방향(dir)으로 길의 가운데에 생김"""
+    notice.request_science('steam')  # 처음 일어난 증기 폭발이면 과학 노트
     left, bottom, right, top = enemy.get_hit_bb()
     foot_left, foot_bottom, foot_right, foot_top = enemy.get_bb()
     shift_x, shift_y = dir_x * CLOUD_SHIFT, dir_y * CLOUD_SHIFT
