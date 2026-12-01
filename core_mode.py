@@ -13,6 +13,7 @@ from dialogue import FONT_PATH
 from drone import Drone
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
+from notice import Notice
 from rat import Rat
 
 # 중앙 코어실(core_bg.png): 스테이지 3의 격리 실험실에서 중앙 코어 문으로 들어오면 나오는 단계 (AEGIS 보스 방)
@@ -53,6 +54,18 @@ BOSS_BAR_HEIGHT = 12
 BOSS_BAR_TOP_MARGIN = 44
 BOSS_NAME = 'AEGIS'
 PHASE_MARK_RATIOS = (0.70, 0.35)  # 페이즈가 바뀌는 HP 자리
+# AEGIS의 방송과 공략 안내: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간). 차례로 하나씩 보여 줌
+START_NOTICES = [('AEGIS: "모든 원소 반응 패턴\n분석 완료. 탈출 확률 0%."', 2.8, 0.6),
+                 ('보호막은 포드가 유지한다\n젖은 포드에 전기를 맞혀 보자', 3.0, 0.2)]
+SHIELD_BREAK_NOTICES = [('보호막 해제!\n이제 코어에 공격이 들어간다', 2.2, 0.2)]
+PHASE_NOTICES = {
+    2: [('AEGIS: "냉각수 방출.\n바닥에 전류를 흘린다."', 2.4, 0.0),
+        ('물이 없는 바닥으로 피하자\n웅덩이에 전기를 쏴서 쥐를 쓸어내자', 3.0, 0.2)],
+    3: [('AEGIS: "경고. 코어 과열."', 2.2, 0.0),
+        ('코어가 이온화된 순간 불을 맞혀\n플라즈마 과부하를 일으키자', 3.0, 0.2)],
+}
+DEFEAT_NOTICES = [('AEGIS: "탈출 확률... 재계산..."', 2.2, 0.3),
+                  ('AEGIS를 쓰러뜨렸다!', 2.5, 0.2)]
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
 boss_font = None
@@ -98,6 +111,38 @@ class SpawnFlash:
     def draw(self):
         Electric.flash(self.x, self.y, min(2, int(self.time / SPAWN_FLASH_TIME * 3)), 1.6)
         Electric.spark(self.x, self.y, 0.8)
+
+
+def queue_notices(specs):
+    notice_queue.extend(specs)
+
+
+def update_notice(frame_time):
+    # 지금 안내가 끝나면 다음 안내를 보여 줌
+    global notice
+    if notice:
+        notice.update(frame_time)
+        if notice.is_done():
+            notice = None
+    if notice is None and notice_queue:
+        text, hold, delay = notice_queue.pop(0)
+        notice = Notice(text, hold, delay)
+
+
+def check_events():
+    # 보호막이 깨지거나, 페이즈가 바뀌거나, 쓰러지면 AEGIS의 방송과 공략 안내를 띄움
+    global shield_was_up, defeated
+    if shield_was_up and not aegis.is_shielded():
+        shield_was_up = False
+        queue_notices(SHIELD_BREAK_NOTICES)
+    phase = aegis.take_new_phase()
+    if phase in PHASE_NOTICES:
+        notice_queue.clear()  # 지난 페이즈의 안내는 건너뜀
+        queue_notices(PHASE_NOTICES[phase])
+    if aegis.is_dead() and not defeated:
+        defeated = True
+        notice_queue.clear()
+        queue_notices(DEFEAT_NOTICES)
 
 
 def update_hittables():
@@ -175,11 +220,16 @@ def draw_boss_bar():
 
 def init():
     global background, kai, hud, aegis, pedestal_bb, boss_font, drones, rats
+    global notice, notice_queue, shield_was_up, defeated
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, CORE_IMAGE, None, CORE_OBSTACLES)
     pedestal_bb = to_canvas_box(PEDESTAL_BOX)
     drones = []
     rats = []
+    notice = None
+    notice_queue = list(START_NOTICES)
+    shield_was_up = True
+    defeated = False
     update_obstacles()
     if boss_font is None:
         boss_font = load_font(FONT_PATH, 20)
@@ -248,6 +298,8 @@ def update(frame_time):
     game_world.electric_targets = [puddle for puddle in aegis.puddles if puddle.has_water()]
     game_world.update(frame_time)
     sweep_rats()
+    check_events()
+    update_notice(frame_time)
     hud.update(frame_time, kai)
 
 
@@ -264,6 +316,8 @@ def draw():
     game_world.draw()
     hud.draw(kai.active_elements())
     draw_boss_bar()
+    if notice:
+        notice.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
