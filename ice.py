@@ -1,6 +1,7 @@
 from pico2d import *
 
 import notice
+import sound
 from box import BODY_WIDTH, BODY_HEIGHT, BODY_BOTTOM_MARGIN
 
 # melt_ice.png: 64x96 프레임 11개 (상자와 같은 크기와 배치: 위쪽은 빈 공간, 아래 6px는 그림자)
@@ -34,6 +35,7 @@ class IceBlock:
         if self.melt_time is None:
             self.melt_time = 0.0
             notice.request_science('melting')  # 처음 녹은 얼음이면 과학 노트
+            sound.play('ice_melt')
         return True
 
     def current_frame(self):

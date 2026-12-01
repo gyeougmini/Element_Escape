@@ -1,6 +1,7 @@
 from pico2d import *
 
 import notice
+import sound
 
 # burn_box.png: 64x96 프레임 14개
 # 0: 원래 상자 / 1: 불붙음 / 2~5: 활활 탐(반복) / 6: 숯이 된 상자 / 7~8: 무너짐 / 9~12: 재 / 13: 연기
@@ -82,6 +83,7 @@ class Box:
         if not self.is_burning():
             self.burn_time = 0.0
             notice.request_science('combustion')  # 처음 불붙은 상자면 과학 노트
+            sound.play('box_burn')
 
     def on_fire_hit(self, damage):
         """파이어볼에 맞았을 때 호출. 상자가 직접 불타므로 True (불꽃 이펙트를 따로 남기지 않음)"""
