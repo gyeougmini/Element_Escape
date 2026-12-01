@@ -2,6 +2,8 @@ from pico2d import *
 from pico2d import pico2d as pico2d_core  # SDL renderer에 접근하기 위해 사용
 from sdl2 import SDL_SetRenderDrawBlendMode, SDL_BLENDMODE_BLEND
 
+import science_book
+
 # 화면(모드) 전환을 관리: 각 모드는 init, finish, handle_events, update(frame_time), draw 를 가짐
 # 모드의 draw는 그리기만 하고, clear_canvas/update_canvas는 여기서 호출
 
@@ -21,6 +23,7 @@ pending_events = []  # 이번 프레임에 모드가 처리할 입력 (take_even
 
 def change_mode(mode):
     global current_mode, mode_changed
+    science_book.close_book()
     if current_mode:
         current_mode.finish()
     current_mode = mode
@@ -49,6 +52,11 @@ def take_events():
     return events
 
 
+def science_book_available():
+    # 카이가 있는 게임 화면에서만 과학 노트를 열 수 있음 (타이틀, 인트로에서는 버튼도 안 보임)
+    return hasattr(current_mode, 'kai') and fade_state is None
+
+
 def handle_events():
     global pending_events
     if fade_state == 'out':
@@ -58,6 +66,17 @@ def handle_events():
                 quit()
         return
     pending_events = get_events()
+    if science_book_available():
+        was_open = science_book.is_open
+        pending_events = science_book.handle_events(pending_events)
+        if science_book.is_open and not was_open:
+            current_mode.kai.stop()  # 눌려 있던 방향키를 잊음 (공책을 닫았을 때 혼자 걸어가지 않도록)
+    if science_book.is_open:
+        # 공책이 열려 있는 동안 게임은 입력을 받지 않음 (창 닫기만 처리)
+        if any(event.type == SDL_QUIT for event in pending_events):
+            quit()
+        pending_events = []
+        return
     current_mode.handle_events()
 
 
@@ -102,9 +121,12 @@ def run(start_mode):
             mode_changed = False
             last_time = get_time()
             frame_time = 0.0
-        current_mode.update(frame_time)
+        if not science_book.is_open:
+            current_mode.update(frame_time)  # 과학 노트를 보는 동안 게임은 멈춤
         clear_canvas()
         current_mode.draw()
+        if science_book_available():
+            science_book.draw()
         draw_fade()
         update_canvas()
         delay(0.01)
