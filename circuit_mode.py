@@ -14,7 +14,7 @@ from collision import collide, draw_bb, push_out_offset
 from drone import Drone
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
-from notice import Notice
+from notice import NoticeQueue
 from shutter import Shutter
 from sliding_door import SlidingDoor
 
@@ -82,9 +82,13 @@ PUDDLE_SHOCK_DAMAGE = 10              # 전기가 흐르는 웅덩이에 서 있
 BOLT_TIME = 0.35                      # 감전 번개 줄기가 보이는 시간
 
 KAI_START_IMAGE_POS = (864, 650)      # 시작 위치: 오른쪽 아래 입구 안쪽 (위에서부터의 픽셀 좌표)
-START_NOTICE = ('스위치가 강화 유리 너머에 있다.\n배수 홈에 물을 채우고 전기를 흘려 보자', 3.0, 0.6)
-RUSH_NOTICE = ('가까이 가면 장갑 쥐가 쫓아온다!\n물로 적시고 전기로 감전시키자', 2.5, 0.0)
-CLEAR_NOTICE = ('회로 복구 완료!\n격리 실험실 문이 열렸다', 2.5, 0.3)
+# 안내: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간). NoticeQueue로 차례로 하나씩 보여 줌
+START_NOTICES = [('스위치가 유리 부스 안에 있어\n직접 맞힐 수 없다', 2.6, 0.6),
+                 ('배수 홈에 물을 채운 뒤\n전기를 쏴서 스위치로 흘리자', 3.0, 0.2),
+                 ('물웅덩이에 전기를 쏘면\n웅덩이 안의 적이 감전된다', 2.8, 0.2)]
+RUSH_NOTICES = [('장갑 쥐가 몰려온다!\n물로 적신 뒤 전기로 감전!', 2.5, 0.0),
+                ('적을 모두 처치하면\n격리 실험실 문이 열린다', 2.5, 0.2)]
+CLEAR_NOTICES = [('회로 복구 완료!\n격리 실험실 문이 열렸다', 2.5, 0.3)]
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
 carried_stats = None  # 이전 단계에서 넘겨받은 (HP, 에너지, 물/전기의 초능력을 얻었는지), 없으면 처음 값
@@ -123,12 +127,6 @@ def obstacle_bbs():
     return [bb for bb, _, _ in game_world.obstacles]
 
 
-def show_notice(spec):
-    global notice
-    text, hold, delay = spec
-    notice = Notice(text, hold, delay)
-
-
 def enter_isolation_lab():
     global leaving
     leaving = True
@@ -140,7 +138,7 @@ def enter_isolation_lab():
 def init():
     global isolation_entry_bb, leaving
     global background, shutter, shutter_light, groove, current, switch, puddle, diagram, lamps, button, exit_door
-    global rats, drones, kai, hud, notice, switch_time, rushing, cleared, bolts, shocked_before
+    global rats, drones, kai, hud, notices, switch_time, rushing, cleared, bolts, shocked_before
     global partition_y, waypoint_below, waypoint_above
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, CIRCUIT_IMAGE, None, CIRCUIT_OBSTACLES)
@@ -184,7 +182,7 @@ def init():
     start_x, start_y = KAI_START_IMAGE_POS
     kai.place_feet_at(background.to_canvas_x(start_x), background.to_canvas_y(start_y))
     kai.row = DIRECTION_ROWS[(0, 1)]  # 입구에서 안쪽(위)을 바라봄
-    show_notice(START_NOTICE)
+    notices = NoticeQueue(*START_NOTICES)
 
 
 def finish():
@@ -268,18 +266,18 @@ def update_puzzle(frame_time):
         for armored_rat in rats:
             armored_rat.CHASE_RANGE = RUSH_RANGE
             armored_rat.CHASE_SPEED = ArmoredRat.CHASE_SPEED * RUSH_SPEED_RATE
-        show_notice(RUSH_NOTICE)
+        notices.interrupt(*RUSH_NOTICES)
     # 문이 열리고 장갑 쥐와 경비 드론을 모두 쓰러뜨리면 클리어
     if switch.on and not cleared and all(enemy.is_dead() for enemy in rats + drones):
         cleared = True
         button.turn_on()
         exit_door.open()
-        show_notice(CLEAR_NOTICE)
+        notices.interrupt(*CLEAR_NOTICES)
     exit_door.update(frame_time)
 
 
 def update(frame_time):
-    global notice, shocked_before
+    global shocked_before
     update_puzzle(frame_time)
     update_obstacles()
     # 서 있던 자리에 장애물이 생기면 끼어서 못 움직이므로 밀어냄
@@ -315,10 +313,7 @@ def update(frame_time):
     rats[:] = [armored_rat for armored_rat in rats if armored_rat.alive]
     drones[:] = [drone for drone in drones if drone.alive]
     game_world.hittables = [enemy for enemy in rats + drones if not enemy.is_dead()]
-    if notice:
-        notice.update(frame_time)
-        if notice.is_done():
-            notice = None
+    notices.update(frame_time)
     hud.update(frame_time, kai)
     if exit_door.is_open() and not leaving and collide(kai.get_bb(), isolation_entry_bb):
         enter_isolation_lab()
@@ -346,8 +341,7 @@ def draw():
         Electric.bolt(x1, y1, x2, y2)
     game_world.draw()
     hud.draw(kai.active_elements())
-    if notice:
-        notice.draw()
+    notices.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
