@@ -62,11 +62,16 @@ DEATH_TIME = len(DEATH_COLS) / DEATH_FPS
 class Aegis:
     image = None
 
-    def __init__(self, x, y):
-        # (x, y): 코어 그림의 가운데 (받침대 위에 떠 있음)
+    def __init__(self, x, y, pod_positions):
+        # (x, y): 코어 그림의 가운데 (받침대 위에 떠 있음). pod_positions: 위성 포드가 떠 있는 바닥 원판 가운데 4곳
+        from aegis_parts import SatellitePod, Shield  # aegis_parts가 이 모듈의 그림 정보를 쓰므로 여기서 불러옴
         if Aegis.image is None:
             Aegis.image = load_image(AEGIS_IMAGE)
         self.x, self.y = x, y
+        self.pods = []
+        for px, py in pod_positions:
+            self.pods.append(SatellitePod(px, py, self.pods))
+        self.shield = Shield(x, y)
         self.hp = self.max_hp = AEGIS_HP
         self.phase = 1
         self.state = 'idle'
@@ -94,6 +99,19 @@ class Aegis:
 
     def is_invulnerable(self):
         return self.is_dead()
+
+    def is_shielded(self):
+        return self.shield.is_up()
+
+    def alive_pods(self):
+        return [pod for pod in self.pods if not pod.is_destroyed()]
+
+    def blocked_by_shield(self):
+        """보호막이 켜져 있으면 공격을 막고(물결) True"""
+        if self.is_shielded():
+            self.shield.block()
+            return True
+        return False
 
     def hp_ratio(self):
         return self.hp / self.max_hp
@@ -139,7 +157,7 @@ class Aegis:
         steam.explode_at(self, dir_x, dir_y)
 
     def on_fireball_hit(self, dir_x, dir_y, damage):
-        if self.is_invulnerable():
+        if self.is_invulnerable() or self.blocked_by_shield():
             return
         self.take_damage(damage)
         if self.is_dead():
@@ -153,7 +171,7 @@ class Aegis:
         self.burn_damage_left = BURN_DAMAGE
 
     def on_water_hit(self, dir_x, dir_y, damage):
-        if self.is_invulnerable():
+        if self.is_invulnerable() or self.blocked_by_shield():
             return
         self.take_damage(damage)
         if self.is_dead():
@@ -166,7 +184,7 @@ class Aegis:
         self.wet_time = WET_TIME
 
     def on_electric_hit(self, dir_x, dir_y, damage):
-        if self.is_invulnerable():
+        if self.is_invulnerable() or self.blocked_by_shield():
             return
         self.shock_time = SHOCK_LOOK_TIME
         if self.is_wet():
@@ -196,6 +214,9 @@ class Aegis:
     def update(self, frame_time, target):
         self.anim_time += frame_time
         self.state_time += frame_time
+        for pod in self.pods:
+            pod.update(frame_time)
+        self.update_shield(frame_time)
         if self.is_dead():
             self.death_time += frame_time
             return
@@ -205,6 +226,15 @@ class Aegis:
         for name in ('flash_time', 'wet_time', 'shock_time'):
             setattr(self, name, max(0.0, getattr(self, name) - frame_time))
         self.phase = self.target_phase()
+
+    def update_shield(self, frame_time):
+        # 포드가 하나 남으면 보호막에 금이 가고, 모두 부서지면 깨짐
+        alive = len(self.alive_pods())
+        if alive <= 1:
+            self.shield.crack()
+        if alive == 0:
+            self.shield.shatter()
+        self.shield.update(frame_time)
 
     # ---- 그리기 ----
     def frame(self):
@@ -230,5 +260,8 @@ class Aegis:
 
     def draw(self):
         row, col = self.frame()
+        y = self.draw_y()
         Aegis.image.clip_draw(col * FRAME_SIZE, SHEET_HEIGHT - (row + 1) * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE,
-                              self.x, self.draw_y())
+                              self.x, y)
+        if not self.is_dead():
+            self.shield.draw(y)

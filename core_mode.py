@@ -23,6 +23,12 @@ CORE_OBSTACLES = [
 # 받침대는 낮아서 공격은 그 위로 날아가 AEGIS 코어에 맞으므로, game_world.obstacles에는 넣지 않고 이동할 때만 막음
 PEDESTAL_BOX = (400, 362, 628, 490)
 AEGIS_IMAGE_POS = (512, 362)      # AEGIS 코어 그림의 가운데: 받침대 위에 떠 있음
+# 위성 포드 4개가 떠 있는 받침대 둘레의 작은 원판 가운데
+POD_IMAGE_POSITIONS = [(352, 288), (672, 288), (352, 544), (672, 544)]
+# 위쪽 AEGIS 화면의 '보호막' 표시등 4개: 살아 있는 위성 포드 수만큼 켜짐 (left, top, right, bottom)
+SHIELD_DOT_BOXES = [(616 + 14 * i, 102, 626 + 14 * i, 112) for i in range(4)]
+SHIELD_DOT_ON = (64, 200, 215)
+SHIELD_DOT_OFF = (40, 44, 62)
 KAI_START_IMAGE_POS = (864, 660)  # 시작 위치: 오른쪽 아래 입구 안쪽 발판 (위에서부터의 픽셀 좌표)
 # 보스 HP 바 (화면 위쪽 가운데, 캔버스 좌표)
 BOSS_BAR_WIDTH = 460
@@ -55,8 +61,24 @@ def update_obstacles():
 
 
 def obstacle_bbs():
-    # 걸어서 지나갈 수 없는 곳: 공격이 부딪히는 장애물 + 코어 받침대
-    return [bb for bb, _, _ in game_world.obstacles] + [pedestal_bb]
+    # 걸어서 지나갈 수 없는 곳: 공격이 부딪히는 장애물 + 코어 받침대 + 살아 있는 위성 포드
+    return [bb for bb, _, _ in game_world.obstacles] + [pedestal_bb] + [pod.get_bb() for pod in aegis.alive_pods()]
+
+
+def update_hittables():
+    # 살아 있는 위성 포드와 코어 (쓰러지면 공격이 지나감)
+    game_world.hittables = aegis.alive_pods() + ([] if aegis.is_invulnerable() else [aegis])
+
+
+def draw_shield_dots():
+    # 위쪽 AEGIS 화면의 '보호막' 표시등: 살아 있는 포드 수만큼 켜짐 (둥근 점이라 십자 모양 두 칸으로 그림)
+    alive = len(aegis.alive_pods())
+    for i, box in enumerate(SHIELD_DOT_BOXES):
+        left, bottom, right, top = to_canvas_box(box)
+        color = SHIELD_DOT_ON if i < alive else SHIELD_DOT_OFF
+        inset_x, inset_y = (right - left) * 0.2, (top - bottom) * 0.2
+        draw_rectangle(left, bottom + inset_y, right, top - inset_y, *color, 255, filled=True)
+        draw_rectangle(left + inset_x, bottom, right - inset_x, top, *color, 255, filled=True)
 
 
 def draw_boss_bar():
@@ -85,8 +107,9 @@ def init():
     update_obstacles()
     if boss_font is None:
         boss_font = load_font(FONT_PATH, 20)
-    aegis = Aegis(background.to_canvas_x(AEGIS_IMAGE_POS[0]), background.to_canvas_y(AEGIS_IMAGE_POS[1]))
-    game_world.hittables = [aegis]
+    aegis = Aegis(background.to_canvas_x(AEGIS_IMAGE_POS[0]), background.to_canvas_y(AEGIS_IMAGE_POS[1]),
+                  [(background.to_canvas_x(x), background.to_canvas_y(y)) for x, y in POD_IMAGE_POSITIONS])
+    update_hittables()
     game_world.electric_targets = []
     game_world.plasma_targets = []
     hud = ElementHud()
@@ -131,16 +154,16 @@ def update(frame_time):
         kai.y += offset[1]
     kai.update(frame_time, obstacle_bbs())
     aegis.update(frame_time, kai)
-    # 쓰러지면 공격이 지나감
-    game_world.hittables = [] if aegis.is_invulnerable() else [aegis]
+    update_hittables()
     game_world.update(frame_time)
     hud.update(frame_time, kai)
 
 
 def draw():
     background.draw()
+    draw_shield_dots()
     # 발이 위쪽에 있는 것부터 그려서 아래쪽(화면 앞쪽)이 위에 겹치게 함
-    for actor in sorted([kai, aegis], key=lambda a: a.foot_y(), reverse=True):
+    for actor in sorted([kai, aegis] + aegis.pods, key=lambda a: a.foot_y(), reverse=True):
         actor.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
@@ -150,3 +173,5 @@ def draw():
             draw_bb(bb)
         draw_bb(kai.get_bb())
         draw_bb(aegis.get_hit_bb())
+        for pod in aegis.alive_pods():
+            draw_bb(pod.get_hit_bb())
