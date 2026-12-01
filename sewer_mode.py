@@ -8,7 +8,7 @@ from brute import Brute
 from drone import Drone
 from potion import Potion
 from collision import collide, draw_bb, push_out_offset
-from notice import Notice
+from notice import NoticeQueue
 from sliding_door import SlidingDoor
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
@@ -60,6 +60,10 @@ RESERVOIR_ENTRY_BOX = (830, 135, 898, 145)
 CHASED_NOTICE_TEXT = '적에게 쫓기는 중에는\n문이 열리지 않는다!'
 CHASED_NOTICE_HOLD = 1.5
 KAI_START_IMAGE_POS = (864, 650)  # 시작 위치: 오른쪽 아래 입구 안쪽 (위에서부터의 픽셀 좌표)
+# 공략 안내: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간). NoticeQueue로 차례로 하나씩 보여 줌
+START_HINTS = [('오른쪽 위 저수조 문으로 가자', 2.2, 0.6),
+               ('쫓기는 중에는 문이 안 열린다\n증기로 시야를 가려 따돌리자', 3.0, 0.2),
+               ('경비 드론은 물에 젖으면\n레이저를 쏘지 못한다', 2.8, 0.2)]
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
 carried_stats = None  # 이전 단계에서 넘겨받은 (HP, 에너지, 물의 초능력을 얻었는지), 없으면 처음 값
@@ -148,13 +152,13 @@ def is_chased():
 
 def update_reservoir_door():
     # 문 앞에 오면 열림. 쫓기는 중이면 열리지 않고, 문 앞에 들어설 때마다 한 번 안내를 띄움
-    global notice, was_in_front
+    global was_in_front
     in_front = collide(kai.get_bb(), reservoir_front_bb)
     if in_front and not reservoir_door.is_opening():
         if not is_chased():
             reservoir_door.open()
         elif not was_in_front:
-            notice = Notice(CHASED_NOTICE_TEXT, CHASED_NOTICE_HOLD)
+            notices.interrupt((CHASED_NOTICE_TEXT, CHASED_NOTICE_HOLD, 0.0))
     was_in_front = in_front
 
 
@@ -162,9 +166,15 @@ def obstacle_bbs():
     return [bb for bb, _, _ in game_world.obstacles]
 
 
+def update_hints(frame_time):
+    notices.update(frame_time)
+
+
 def init():
     global background, brutes, drones, potions, kai, hud
-    global reservoir_door, reservoir_front_bb, reservoir_entry_bb, was_in_front, notice, leaving
+    global reservoir_door, reservoir_front_bb, reservoir_entry_bb, was_in_front, leaving
+    global notices
+    notices = NoticeQueue(*START_HINTS)
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, SEWER_IMAGE, None, SEWER_OBSTACLES)
     game_world.obstacles = background.get_obstacles()
@@ -173,7 +183,6 @@ def init():
     reservoir_entry_bb = to_canvas_box(RESERVOIR_ENTRY_BOX)
     leaving = False  # 킹랫 방으로 넘어가는 중 (페이드 아웃 동안 다시 부르지 않도록)
     was_in_front = False
-    notice = None  # 쫓기는 중에 문 앞에 오면 나오는 안내
     brutes = [Brute(background.to_canvas_x(x), background.to_canvas_y(y),
                     background.to_canvas_x(left), background.to_canvas_x(right), start_dir, route, sight)
               for x, y, left, right, start_dir in BRUTES]
@@ -221,7 +230,6 @@ def enter_kingrat_room():
 
 
 def update(frame_time):
-    global notice
     offset = push_out_offset(kai.get_bb(), obstacle_bbs())
     if offset:
         kai.x += offset[0]
@@ -239,14 +247,11 @@ def update(frame_time):
     reservoir_door.update(frame_time)
     if reservoir_door.is_open() and not leaving and collide(kai.get_bb(), reservoir_entry_bb):
         enter_kingrat_room()
-    if notice:
-        notice.update(frame_time)
-        if notice.is_done():
-            notice = None
     drones[:] = [drone for drone in drones if drone.alive]
     # 하수 변이체는 죽지 않으므로 늘 공격에 맞음 (피해는 없고 불타는/젖음 상태만)
     game_world.hittables = brutes + [drone for drone in drones if not drone.is_dead()]
     game_world.update(frame_time)
+    update_hints(frame_time)
     hud.update(frame_time, kai)
 
 
@@ -260,8 +265,7 @@ def draw():
         drone.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
-    if notice:
-        notice.draw()
+    notices.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
