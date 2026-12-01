@@ -3,6 +3,7 @@ from pico2d import pico2d as pico2d_core  # SDL renderer에 접근하기 위해 
 from sdl2 import SDL_SetRenderDrawBlendMode, SDL_BLENDMODE_BLEND
 
 import science_book
+import sound
 from dialogue import FONT_PATH
 from electric import ElectricBall
 from fire import Fireball
@@ -35,6 +36,7 @@ pending_events = []  # 이번 프레임에 모드가 처리할 입력 (take_even
 def change_mode(mode):
     global current_mode, mode_changed
     science_book.close_book()
+    sound.play_music_for(mode)  # 새 화면의 배경음악 (같은 곡이면 이어서)
     if current_mode:
         current_mode.finish()
     current_mode = mode
@@ -48,6 +50,7 @@ def fade_to(mode):
     if fade_state == 'out':
         return  # 이미 전환 중
     fade_state, fade_time, next_mode = 'out', 0.0, mode
+    sound.fade_out_music_for(mode)  # 화면이 어두워지는 동안 곡이 바뀌면 지금 곡을 줄임
 
 
 def quit():
