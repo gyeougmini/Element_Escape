@@ -3,6 +3,7 @@ import random
 
 from pico2d import *
 
+import notice
 from collision import collide
 from electric import ELECTRIC_IMAGE, LAUNCH_SIZE, LAUNCH_FRAMES, LAUNCH_CLIP_BOTTOM
 
@@ -101,6 +102,7 @@ class DrainGroove:
         if self.has_water():
             self.charge_time = self.CHARGE_TIME
             self.charged = True
+            notice.request_science('conductor')  # 처음 물길로 전기가 흐르면 과학 노트
 
     def take_charge(self):
         charged, self.charged = self.charged, False
