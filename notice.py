@@ -3,6 +3,7 @@ import ctypes
 from pico2d import *
 from sdl2.sdlttf import TTF_SizeUTF8
 
+import science_book
 from dialogue import FONT_PATH
 from science_notes import SCIENCE_NOTES
 
@@ -24,7 +25,7 @@ SCIENCE_LABEL_POS = (46, 18)   # 다 펼쳐진 상자의 왼쪽 위에서 글자
 SCIENCE_LABEL_COLOR = (140, 255, 170)
 
 science_seen = set()    # 이미 보여 준 과학 노트 (게임을 켜는 동안 반응마다 한 번만)
-science_pending = []    # 보여 줄 차례를 기다리는 과학 노트: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간)
+science_pending = []    # 보여 줄 차례를 기다리는 과학 노트: (반응 키, 문구, 보여 주는 시간, 나타나기 전 기다리는 시간)
 
 
 def request_science(key):
@@ -33,7 +34,7 @@ def request_science(key):
     if key in science_seen:
         return
     science_seen.add(key)
-    science_pending.extend(SCIENCE_NOTES[key])
+    science_pending.extend((key, *spec) for spec in SCIENCE_NOTES[key])
 
 
 class Notice:
@@ -147,8 +148,9 @@ class NoticeQueue:
                 self.current = None
         if self.current is None and science_pending:
             # 과학 노트는 기다리던 다른 안내보다 먼저 보여 줌
-            text, hold, delay = science_pending.pop(0)
+            key, text, hold, delay = science_pending.pop(0)
             self.current = ScienceNote(text, hold, delay)
+            science_book.unlock(key)  # 안내된 과학 현상은 과학 노트 페이지에 추가됨
         elif self.current is None and self.pending:
             text, hold, delay = self.pending.pop(0)
             self.current = Notice(text, hold, delay)
