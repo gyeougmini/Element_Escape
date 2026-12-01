@@ -13,6 +13,7 @@ from collision import collide, draw_bb, push_out_offset
 from glass_bridge import GlassBridge
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
+from notice import NoticeQueue
 
 # 수로(waterway_bg.png): 보일러실의 두 물통을 채워 열린 수로 문으로 들어오면 나오는 단계
 WATERWAY_IMAGE = 'sprite_sheet/sprite_sheet_bg/waterway_bg.png'
@@ -71,6 +72,12 @@ TUNNEL_DOOR_SEAM_X = 864
 # 위쪽 끝(135)이 위쪽 벽의 아래쪽 끝
 TUNNEL_ENTRY_BOX = (830, 135, 898, 145)
 KAI_START_IMAGE_POS = (864, 650)  # 시작 위치: 오른쪽 아래 입구 안쪽 (위에서부터의 픽셀 좌표)
+# 공략 안내: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간). NoticeQueue로 차례로 하나씩 보여 줌
+START_HINTS = [('불길이 입구를 막고 있다\n물로 꺼서 길을 열자', 2.8, 0.6),
+               ('물길 위 유리판에 불을 쏘면\n굳어서 돌 발판이 된다', 3.0, 0.3),
+               ('하수 변이체는 죽지 않는다\n증기로 시야를 가려 피하자', 3.0, 0.3),
+               ('적을 물로 적신 뒤 불을 쏘면\n증기 폭발로 연기가 퍼진다', 3.0, 0.2)]
+BRIDGE_HINTS = [('돌 발판이 생겼다!\n하수 터널 문이 열렸다', 2.5, 0.2)]
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
 carried_stats = None  # 이전 단계에서 넘겨받은 (HP, 에너지, 물의 초능력을 얻었는지), 없으면 처음 값
@@ -166,8 +173,20 @@ def obstacle_bbs():
     return [bb for bb, _, _ in game_world.obstacles]
 
 
+def update_hints(frame_time):
+    # 유리판이 돌 발판으로 굳으면 하수 터널 문이 열렸음을 안내함
+    global bridge_hinted
+    if not bridge.is_glass() and not bridge_hinted:
+        bridge_hinted = True
+        notices.push(*BRIDGE_HINTS)
+    notices.update(frame_time)
+
+
 def init():
     global background, bridge, flames, tunnel_door, tunnel_entry_bb, leaving, brutes, rats, bats, kai, hud
+    global notices, bridge_hinted
+    notices = NoticeQueue(*START_HINTS)
+    bridge_hinted = False
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, WATERWAY_IMAGE, None, WATERWAY_OBSTACLES)
     bridge = GlassBridge(background, GLASS_BOX, BRIDGE_PATH)
@@ -263,6 +282,7 @@ def update(frame_time):
     bats[:] = [bat for bat in bats if bat.alive]
     game_world.hittables = brutes + [enemy for enemy in rats + bats if not enemy.is_dead()]
     game_world.update(frame_time)
+    update_hints(frame_time)
     hud.update(frame_time, kai)
 
 
@@ -279,6 +299,7 @@ def draw():
         bat.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
+    notices.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
