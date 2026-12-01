@@ -14,15 +14,26 @@ FONT_SIZE = 28
 LINE_SPACING = 34    # 문구에 '\n'이 있을 때 줄 사이 간격
 TEXT_COLOR = (235, 235, 235)
 
+# 과학 노트: 원소 반응이 처음 일어났을 때 그 원리를 알려 주는 초록색 안내창 (모양과 움직임은 안내창과 같음)
+SCIENCE_IMAGE = 'sprite_sheet/sprite_sheet_dialugue/science_note_slide_box.png'
+SCIENCE_TEXT_COLOR = (225, 255, 230)
+SCIENCE_LABEL = '과학 노트'
+SCIENCE_LABEL_SIZE = 16
+SCIENCE_LABEL_POS = (30, 16)   # 다 펼쳐진 상자의 왼쪽 위에서 글자 왼쪽 끝, 글자 중심까지 (픽셀)
+SCIENCE_LABEL_COLOR = (140, 255, 170)
+
 
 class Notice:
     """화면 위쪽 가운데에 내려왔다가, hold_time 동안 문구를 보여주고, 다시 올라가는 안내창"""
     font = None
 
+    image_path = NOTICE_IMAGE
+    text_color = TEXT_COLOR
+
     def __init__(self, text, hold_time, delay=0.0):
         if Notice.font is None:
             Notice.font = load_font(FONT_PATH, FONT_SIZE)
-        self.image = load_image(NOTICE_IMAGE)
+        self.image = load_image(self.image_path)
         self.text = text
         self.hold_time = hold_time
         self.delay = delay  # 나타나기 전 기다리는 시간
@@ -67,7 +78,27 @@ class Notice:
                 text_w, text_h = ctypes.c_int(), ctypes.c_int()
                 TTF_SizeUTF8(Notice.font.font, line.encode('utf-8'),
                              ctypes.byref(text_w), ctypes.byref(text_h))
-                Notice.font.draw(x - text_w.value / 2, first_y - i * LINE_SPACING, line, TEXT_COLOR)
+                Notice.font.draw(x - text_w.value / 2, first_y - i * LINE_SPACING, line, self.text_color)
+            self.draw_extra(x, top)
+
+    def draw_extra(self, x, top):
+        pass  # 다 펼쳐진 상자 위에 더 그릴 것 (ScienceNote의 '과학 노트' 글자)
+
+
+class ScienceNote(Notice):
+    """초록색 과학 노트 안내창: 안내창과 같지만 왼쪽 위에 작게 '과학 노트'라고 적혀 있음"""
+    image_path = SCIENCE_IMAGE
+    text_color = SCIENCE_TEXT_COLOR
+    label_font = None
+
+    def __init__(self, text, hold_time, delay=0.0):
+        super().__init__(text, hold_time, delay)
+        if ScienceNote.label_font is None:
+            ScienceNote.label_font = load_font(FONT_PATH, SCIENCE_LABEL_SIZE)
+
+    def draw_extra(self, x, top):
+        label_x, label_y = SCIENCE_LABEL_POS
+        ScienceNote.label_font.draw(x - FRAME_WIDTH / 2 + label_x, top - label_y, SCIENCE_LABEL, SCIENCE_LABEL_COLOR)
 
 
 class NoticeQueue:
