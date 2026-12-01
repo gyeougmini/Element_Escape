@@ -3,6 +3,7 @@ import random
 
 from pico2d import *
 
+import sound
 import steam
 from collision import collide, collide_any
 
@@ -277,7 +278,8 @@ class Bat:
         tx, ty = bb_center(target.get_bb())
         length = math.hypot(tx - self.x, ty - self.y)
         dir_x, dir_y = ((tx - self.x) / length, (ty - self.y) / length) if length else (0, -1)
-        target.on_hit(dir_x, dir_y, BAT_DAMAGE)
+        if target.on_hit(dir_x, dir_y, BAT_DAMAGE):
+            sound.play('enemy_bite')
 
     # ---- 그리기 ----
     def draw(self):

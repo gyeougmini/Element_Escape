@@ -2,6 +2,7 @@ import math
 
 from pico2d import *
 
+import sound
 import steam
 from collision import collide, collide_any
 
@@ -245,7 +246,8 @@ class Warden:
                 x, y = bb_center(self.get_bb())
                 length = math.hypot(tx - x, ty - y)
                 dir_x, dir_y = ((tx - x) / length, (ty - y) / length) if length else self.facing()
-                target.on_hit(dir_x, dir_y, ATTACK_DAMAGE)
+                if target.on_hit(dir_x, dir_y, ATTACK_DAMAGE):
+                    sound.play('enemy_smash')
 
     def update(self, frame_time, obstacles, target):
         self.anim_time += frame_time
@@ -306,7 +308,8 @@ class Warden:
             dir_x, dir_y = 0, -1  # 정확히 겹쳐 있으면 아래로 밀어냄
         else:
             dir_x, dir_y = (tx - x) / length, (ty - y) / length
-        target.on_hit(dir_x, dir_y, WARDEN_DAMAGE)
+        if target.on_hit(dir_x, dir_y, WARDEN_DAMAGE):
+            sound.play('enemy_bite')
 
     def draw(self):
         size = FRAME_SIZE * WARDEN_SCALE

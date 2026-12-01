@@ -4,6 +4,7 @@ import random
 from pico2d import *
 
 import game_world
+import sound
 import steam
 from circuit_puzzle import Electric
 from plasma import PlasmaBlast
@@ -434,6 +435,7 @@ class Aegis:
                 puddle.warning = False
                 puddle.electrify(FLOOR_SHOCK_TIME)
             self.set_state('floor_shock')
+            sound.play('ion_shock')
 
     def update_floor_shock(self, frame_time, target):
         # 전기가 흐르는 동안 웅덩이 안에 발이 있으면 맞음 (무적 시간이 있어 한 번만)
@@ -491,6 +493,7 @@ class Aegis:
     def update_laser_charge(self, frame_time, target):
         if self.state_time >= LASER_CHARGE_TIME:
             self.set_state('laser')
+            sound.play('laser')
 
     def update_laser(self, frame_time, target):
         self.laser_angle += self.laser_spin * math.tau * frame_time / LASER_TIME

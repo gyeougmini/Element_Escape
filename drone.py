@@ -3,6 +3,7 @@ import random
 
 from pico2d import *
 
+import sound
 import steam
 
 # 전기 드론: 날아다니며(벽과 오수 물길 위로도) 돌아다니다가 카이가 가까이 오면 다가가서
@@ -307,6 +308,7 @@ class Drone:
         self.attack_time += frame_time
         if self.attack == 'charge' and self.attack_time >= CHARGE_TIME:
             self.attack, self.attack_time = 'fire', 0.0
+            sound.play('laser')
             # 쏘는 순간 레이저 선 가까이에 카이의 발이 있으면 맞음 (증기에 가리면 막힘)
             x1, y1, x2, y2 = self.laser_line()
             tx, ty = bb_center(target.get_bb())

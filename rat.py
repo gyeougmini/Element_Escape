@@ -4,6 +4,7 @@ import random
 from pico2d import *
 
 import notice
+import sound
 import steam
 from collision import collide, collide_any
 
@@ -220,7 +221,8 @@ class Rat:
             dir_x, dir_y = 0, -1  # 정확히 겹쳐 있으면 아래로 밀어냄
         else:
             dir_x, dir_y = (tx - x) / length, (ty - y) / length
-        target.on_hit(dir_x, dir_y, self.DAMAGE)
+        if target.on_hit(dir_x, dir_y, self.DAMAGE):
+            sound.play('enemy_bite')
 
     def start_idle(self):
         self.dir_x, self.dir_y = 0, 0

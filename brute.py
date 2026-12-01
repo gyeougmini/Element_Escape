@@ -2,6 +2,7 @@ import math
 
 from pico2d import *
 
+import sound
 import steam
 from collision import collide, collide_any
 
@@ -308,7 +309,8 @@ class Brute:
         tx, ty = bb_center(target.get_bb())
         length = math.hypot(tx - x, ty - y)
         dir_x, dir_y = ((tx - x) / length, (ty - y) / length) if length else (0, -1)
-        target.on_hit(dir_x, dir_y, damage)
+        if target.on_hit(dir_x, dir_y, damage):
+            sound.play('enemy_smash')
 
     def touch(self, target):
         """카이와 발이 부딪혔으면 밀어내며 피해를 줌"""

@@ -4,6 +4,7 @@ import random
 from pico2d import *
 
 import game_world
+import sound
 import steam
 from collision import collide, collide_any
 
@@ -374,6 +375,7 @@ class KingRat:
             angle = base + math.radians((i - (NEEDLE_COUNT - 1) / 2) * NEEDLE_SPREAD)
             dir_x, dir_y = math.cos(angle), math.sin(angle)
             game_world.add(PoisonNeedle(x + dir_x * 30, y + dir_y * 30, dir_x, dir_y, target, self.room_bounds))
+        sound.play('enemy_shot')
 
     def update_spit(self, frame_time, obstacles, target):
         if self.state_time >= SPIT_TIME:
@@ -495,7 +497,8 @@ class KingRat:
             x, y = bb_center(self.get_bb())
             tx, ty = bb_center(target.get_bb())
             length = math.hypot(tx - x, ty - y)
-            target.on_hit(*(((tx - x) / length, (ty - y) / length) if length else (0, -1)), BURST_DAMAGE)
+            if target.on_hit(*(((tx - x) / length, (ty - y) / length) if length else (0, -1)), BURST_DAMAGE):
+                sound.play('enemy_smash')
 
     def update_shake(self, frame_time, obstacles, target):
         if self.state_time >= SHAKE_TIME:
@@ -516,7 +519,8 @@ class KingRat:
         x, y = bb_center(self.get_bb())
         tx, ty = bb_center(target.get_bb())
         length = math.hypot(tx - x, ty - y)
-        target.on_hit(*(((tx - x) / length, (ty - y) / length) if length else (0, -1)), TOUCH_DAMAGE)
+        if target.on_hit(*(((tx - x) / length, (ty - y) / length) if length else (0, -1)), TOUCH_DAMAGE):
+            sound.play('enemy_bite')
 
     # ---- 그리기 ----
     def status_offset(self):

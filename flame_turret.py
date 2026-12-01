@@ -3,6 +3,7 @@ import math
 from pico2d import *
 
 import game_world
+import sound
 from collision import collide
 from fire import FireImpact, FIREBALL_SIZE, FIREBALL_SHEET_HEIGHT, FIREBALL_FRAMES
 
@@ -241,6 +242,7 @@ class FlameTurret:
                 self.attack, self.attack_time = 'fire', 0.0
                 x, y = self.muzzle()
                 game_world.add(TurretShot(x, y, *self.aim, target, self.get_base_bb()))
+                sound.play('enemy_shot')
         elif self.attack == 'fire' and self.attack_time >= FIRE_TIME:
             self.attack, self.attack_time = 'after', 0.0
         elif self.attack == 'after' and self.attack_time >= AFTER_TIME:
