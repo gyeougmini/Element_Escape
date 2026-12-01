@@ -15,6 +15,8 @@ VOLUMES = {
     'fire_shot': 70, 'water_shot': 70, 'electric_shot': 64,
     # 맞음
     'enemy_hit': 80, 'kai_hurt': 96,
+    # 카이의 발소리 (왼발 / 오른발)
+    'footstep_1': 36, 'footstep_2': 36,
     # 적의 공격
     'enemy_smash': 96, 'laser': 64,
     # 몬스터별 맞음 / 공격
