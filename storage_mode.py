@@ -9,6 +9,7 @@ from collision import collide, draw_bb, push_out_offset
 from hud import ElementHud
 from ice import IceBlock
 from kai import Kai, DIRECTION_ROWS
+from notice import NoticeQueue
 from rat import Rat, spawn_rats
 from storage_door import StorageDoor
 
@@ -64,6 +65,12 @@ GUARD_ROOM_ICE_POSITIONS = [(812, 195), (864, 195), (916, 195)]
 # storage_bg.png 기준 (left, top, right, bottom). 위쪽 끝(135)이 위쪽 벽의 아래쪽 끝
 GUARD_ROOM_ENTRY_BOX = (830, 135, 898, 145)
 KAI_START_IMAGE_POS = (160, 630)  # 시작 위치: 왼쪽 아래 입구 안쪽, HP 바에 가리지 않는 높이 (위에서부터의 픽셀 좌표)
+# 공략 안내: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간). NoticeQueue로 차례로 하나씩 보여 줌
+START_HINTS = [('나무 상자가 입구를 막고 있다\n하나만 태우면 불이 번진다', 3.0, 0.6),
+               ('불타는 상자 곁으로 쥐를 끌면\n쥐에게도 불이 붙는다', 3.0, 0.3),
+               ('쥐를 모두 처치하면\n간수실 문이 열린다', 2.5, 0.3)]
+HIDDEN_RAT_HINTS = [('상자 안에 쥐가 숨어 있다\n남은 상자를 태우자', 2.8, 0.5)]
+DOOR_OPEN_HINTS = [('간수실 문이 열렸다!\n문 앞 얼음은 불로 녹이자', 2.8, 0.3)]
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
 carried_stats = None  # 이전 단계에서 넘겨받은 (HP, 에너지), 없으면 처음 값
@@ -122,8 +129,25 @@ def all_rats_caught():
             and not any(box.content == 'rat' for box in boxes))
 
 
+def update_hints(frame_time):
+    # 보이는 쥐는 다 잡았는데 상자 안에 쥐가 남았거나, 간수실 문이 열리면 안내함
+    global hidden_hinted, door_hinted
+    if (not hidden_hinted and not any(not rat.is_dead() for rat in rats)
+            and any(box.content == 'rat' for box in boxes)):
+        hidden_hinted = True
+        notices.show(*HIDDEN_RAT_HINTS)
+    if exit_door.is_open() and not door_hinted:
+        door_hinted = True
+        notices.show(*DOOR_OPEN_HINTS)
+    notices.update(frame_time)
+
+
 def init():
     global background, exit_door, entry_bb, leaving, boxes, ices, rats, kai, hud
+    global notices, hidden_hinted, door_hinted
+    notices = NoticeQueue(*START_HINTS)
+    hidden_hinted = False
+    door_hinted = False
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, STORAGE_IMAGE, None, STORAGE_OBSTACLES)
     # 오른쪽 위 간수실 문: 감방의 창고 문과 자리와 그림이 같아서 같은 시트를 씀
@@ -195,6 +219,7 @@ def update(frame_time):
         enter_guardroom()
     game_world.hittables = [rat for rat in rats if not rat.is_dead()]
     game_world.update(frame_time)
+    update_hints(frame_time)
     hud.update(frame_time, kai)
 
 
@@ -206,6 +231,7 @@ def draw():
         actor.draw()
     game_world.draw()
     hud.draw(kai.active_elements())
+    notices.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
