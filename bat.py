@@ -68,6 +68,7 @@ def bb_center(bb):
 
 
 class Bat:
+    HURT_SOUND = 'bat_hurt'  # 날카로운 끼익
     # can_reach(bat, target): 바닥에 떨어진(젖은) 박쥐가 target에게 걸어갈 수 있는지. None이면 언제나 갈 수 있음
     # (날고 있을 때는 벽과 물 위로도 다니므로 따지지 않음)
     can_reach = None
@@ -279,7 +280,7 @@ class Bat:
         length = math.hypot(tx - self.x, ty - self.y)
         dir_x, dir_y = ((tx - self.x) / length, (ty - self.y) / length) if length else (0, -1)
         if target.on_hit(dir_x, dir_y, BAT_DAMAGE):
-            sound.play('enemy_bite')
+            sound.play('bat_attack')  # 날갯짓 + 끼익
 
     # ---- 그리기 ----
     def draw(self):
