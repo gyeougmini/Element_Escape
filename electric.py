@@ -48,6 +48,7 @@ class ElectricBall(Fireball):
         self.alive = False
         game_world.add(ElectricImpact(self.x, self.y))
         sound.play('enemy_hit')
+        sound.play_hurt(target)  # 몬스터마다 다른 비명
         target.on_electric_hit(self.dir_x, self.dir_y, self.DAMAGE)
 
     def hit(self, burnable, on_hit):

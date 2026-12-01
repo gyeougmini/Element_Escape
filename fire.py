@@ -84,6 +84,7 @@ class Fireball:
         self.alive = False
         game_world.add(FireImpact(self.x, self.y))
         sound.play('enemy_hit')
+        sound.play_hurt(target)  # 몬스터마다 다른 비명
         target.on_fireball_hit(self.dir_x, self.dir_y, self.DAMAGE)
 
     def hit(self, burnable, on_hit):
