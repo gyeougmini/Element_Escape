@@ -1,5 +1,7 @@
 from pico2d import *
 
+import notice
+
 # 간수실의 잠금 단말기(1~3번): 단말기 몸체는 배경 그림, 아래쪽 판의 자물쇠는 lock_melt_sheet.png로 그림
 # lock_melt_sheet.png: 64x64 프레임 8개
 # 0: 자물쇠 / 1~3: 불이 붙어 점점 달아오름 / 4~6: 녹아내림 / 7: 녹아 없어진 자리 (식은 웅덩이와 연기)
@@ -69,6 +71,7 @@ class TerminalLock:
             self.cool_time = 0.0
             if self.damage >= LOCK_HP:
                 self.melt_time = 0.0
+                notice.request_science('melting')  # 처음 녹은 자물쇠면 과학 노트
         return True
 
     def current_frame(self):

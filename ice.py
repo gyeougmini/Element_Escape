@@ -1,5 +1,6 @@
 from pico2d import *
 
+import notice
 from box import BODY_WIDTH, BODY_HEIGHT, BODY_BOTTOM_MARGIN
 
 # melt_ice.png: 64x96 프레임 11개 (상자와 같은 크기와 배치: 위쪽은 빈 공간, 아래 6px는 그림자)
@@ -32,6 +33,7 @@ class IceBlock:
         """파이어볼에 맞았을 때 호출. 얼음이 직접 녹으므로 True (불꽃 이펙트를 따로 남기지 않음)"""
         if self.melt_time is None:
             self.melt_time = 0.0
+            notice.request_science('melting')  # 처음 녹은 얼음이면 과학 노트
         return True
 
     def current_frame(self):
