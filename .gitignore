@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+
+# 게임 저장과 설정 (플레이할 때마다 바뀜)
+save_data.json
+settings.json
