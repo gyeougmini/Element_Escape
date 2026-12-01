@@ -1,7 +1,7 @@
 import time
 
-from pico2d import load_wav
-from sdl2.sdlmixer import Mix_AllocateChannels
+from pico2d import load_wav, load_music
+from sdl2.sdlmixer import Mix_AllocateChannels, Mix_FadeInMusic, Mix_FadeOutMusic, Mix_VolumeMusic
 
 # 효과음: sound/ 폴더의 wav를 이름으로 불러 재생 (처음 재생할 때 한 번만 불러옴)
 #   sound.play('fire_shot') 처럼 부름. 소리 파일이 없거나 오디오 장치가 없어도 게임은 그대로 진행됨
@@ -33,6 +33,24 @@ VOLUMES = {
     'blackout': 110,
     # 원소 반응
     'box_burn': 80, 'ice_melt': 90, 'steam_explosion': 100, 'ion_shock': 90, 'plasma': 118, 'quench': 96,
+}
+
+# 배경음악: 화면(모드)마다 정해진 곡을 반복 재생. 다음 화면도 같은 곡이면 끊지 않고 이어서 나옴
+#   game_framework가 화면이 어두워지기 시작할 때 fade_out_music_for, 화면을 바꿀 때 play_music_for를 부름
+MUSIC_VOLUME = 44        # 배경음악 크기 (0~128): 효과음이 묻히지 않게 작게
+MUSIC_FADE_IN_MS = 800
+MUSIC_FADE_OUT_MS = 450  # game_framework.FADE_TIME(0.5초)보다 짧게: 화면이 다 어두워지기 전에 끝남
+MODE_MUSIC = {
+    'title_mode': 'bgm_title', 'intro_mode': 'bgm_title',
+    # 스테이지 1: 감옥 연구소
+    'play_mode': 'bgm_stage1', 'storage_mode': 'bgm_stage1', 'guardroom_mode': 'bgm_stage1',
+    'warden_mode': 'bgm_boss',
+    # 스테이지 2: 보일러실, 수로, 하수 터널
+    'boiler_mode': 'bgm_stage2', 'waterway_mode': 'bgm_stage2', 'sewer_mode': 'bgm_stage2',
+    'kingrat_mode': 'bgm_boss',
+    # 스테이지 3: 발전실, 수용액 회로실, 격리 실험실
+    'powerroom_mode': 'bgm_stage3', 'circuit_mode': 'bgm_stage3', 'isolation_mode': 'bgm_stage3',
+    'core_mode': 'bgm_final_boss',
 }
 
 sounds = {}        # 이름 -> Wav (불러오지 못했으면 None)
@@ -73,3 +91,43 @@ def play(name):
     wav = load(name)
     if wav:
         wav.play()
+
+
+# ---------------- 배경음악 ----------------
+current_music_name = None
+current_music = None   # 재생 중인 Music (지우면 소리가 멈추므로 들고 있음)
+
+
+def music_for(mode):
+    return MODE_MUSIC.get(mode.__name__)
+
+
+def fade_out_music_for(next_mode):
+    """다음 화면의 곡이 지금 곡과 다르면 지금 곡을 서서히 줄임"""
+    if current_music_name and music_for(next_mode) != current_music_name:
+        try:
+            Mix_FadeOutMusic(MUSIC_FADE_OUT_MS)
+        except Exception:
+            pass
+
+
+def play_music_for(mode):
+    play_music(music_for(mode))
+
+
+def play_music(name):
+    """name 곡을 반복 재생 (이미 그 곡이 나오고 있으면 그대로 둠). None이면 배경음악을 끔"""
+    global current_music_name, current_music
+    if name == current_music_name:
+        return
+    current_music_name = name
+    try:
+        if name is None:
+            Mix_FadeOutMusic(MUSIC_FADE_OUT_MS)
+            return
+        music = load_music(SOUND_DIR + name + '.wav')
+        Mix_VolumeMusic(MUSIC_VOLUME)
+        Mix_FadeInMusic(music.music, -1, MUSIC_FADE_IN_MS)
+        current_music = music
+    except Exception:
+        current_music = None  # 음악을 못 불러와도 게임은 계속
