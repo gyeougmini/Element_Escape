@@ -12,7 +12,7 @@ from drone import Drone
 from flame_turret import FlameTurret
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
-from notice import Notice
+from notice import NoticeQueue
 from plasma import RADIUS as PLASMA_RADIUS
 from sliding_door import SlidingDoor
 
@@ -67,9 +67,14 @@ CLEAR_DELAY = 0.6                          # 마지막 표시등이 켜지고 �
 DOOR_DELAY = 0.5                           # 문 위 표시등이 켜지고 문이 열리기까지
 PARTITION_MID_Y = 415                # 칸막이 벽 가운데 y: 이보다 위면 위쪽 구역
 KAI_START_IMAGE_POS = (864, 660)  # 시작 위치: 오른쪽 아래 입구 안쪽 발판 (위에서부터의 픽셀 좌표)
-START_NOTICE = ('나무 상자 바리케이드가 길을 막고 있다.\n불타는 장갑 쥐에 전기를 맞혀 보자', 3.0, 0.6)
-BREAK_NOTICE = ('플라즈마 과부하! 바리케이드가 날아갔다\n위쪽 구역의 포탑과 드론을 처치하자', 2.5, 0.8)
-CLEAR_NOTICE = ('격리 해제 완료!\n중앙 코어 문이 열렸다', 2.5, 0.3)
+# 안내: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간). NoticeQueue로 차례로 하나씩 보여 줌
+START_NOTICES = [('바리케이드가 길을 막고 있다\n불에 타지 않는 상자다', 2.6, 0.6),
+                 ('장갑 쥐를 상자 앞으로 유인해\n불을 붙인 뒤 전기를 맞히자', 3.2, 0.2),
+                 ('불타는 적에 전기를 맞히면\n플라즈마 과부하로 폭발한다', 3.0, 0.2)]
+BREAK_NOTICES = [('플라즈마 과부하!\n바리케이드가 날아갔다', 2.2, 0.8),
+                 ('위쪽 구역의 포탑과 드론을\n모두 처치하자', 2.5, 0.2),
+                 ('적을 쓰러뜨릴 때마다\n격리 해제 등이 하나씩 켜진다', 2.8, 0.2)]
+CLEAR_NOTICES = [('격리 해제 완료!\n중앙 코어 문이 열렸다', 2.5, 0.3)]
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
 carried_stats = None  # 이전 단계에서 넘겨받은 (HP, 에너지, 물/전기의 초능력을 얻었는지), 없으면 처음 값
@@ -124,12 +129,6 @@ class ReleaseLight:
             Electric.spark(*self.pos, 0.35)
 
 
-def show_notice(spec):
-    global notice
-    text, hold, delay = spec
-    notice = Notice(text, hold, delay)
-
-
 def update_obstacles():
     # 바리케이드는 부서지면 지나갈 수 있으므로 배경, 상자, 포탑 받침대의 장애물을 매 프레임 합침
     game_world.obstacles = (background.get_obstacles() + barricade.get_obstacles()
@@ -151,7 +150,7 @@ def enter_core_room():
 def init():
     global core_entry_bb, leaving
     global background, kai, hud, barricade, rats, turrets, drones, partition_y, far_away
-    global release_lights, barrier_light, button, core_eyes, core_door, notice, broken, clear_time, cleared
+    global release_lights, barrier_light, button, core_eyes, core_door, notices, broken, clear_time, cleared
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, ISOLATION_IMAGE, None, ISOLATION_OBSTACLES)
     barricade = Barricade(background, BARRICADE_POSITIONS)
@@ -172,7 +171,6 @@ def init():
     core_door = SlidingDoor(background, CORE_DOOR_BOX, CORE_DOOR_SEAM_X)
     core_entry_bb = to_canvas_box(CORE_ENTRY_BOX)
     leaving = False  # 중앙 코어실로 넘어가는 중 (페이드 아웃 동안 다시 부르지 않도록)
-    notice = None
     broken = False       # 바리케이드가 날아갔는지
     clear_time = None    # 적을 모두 쓰러뜨린 뒤 흐른 시간
     cleared = False
@@ -189,7 +187,7 @@ def init():
     start_x, start_y = KAI_START_IMAGE_POS
     kai.place_feet_at(background.to_canvas_x(start_x), background.to_canvas_y(start_y))
     kai.row = DIRECTION_ROWS[(0, 1)]  # 입구에서 안쪽(위)을 바라봄
-    show_notice(START_NOTICE)
+    notices = NoticeQueue(*START_NOTICES)
 
 
 def finish():
@@ -235,7 +233,7 @@ def update_puzzle(frame_time):
     if barricade.is_blasted() and not broken:
         broken = True
         barrier_light.turn_on()
-        show_notice(BREAK_NOTICE)
+        notices.interrupt(*BREAK_NOTICES)
     # 쓰러뜨린 적의 수만큼 '격리 해제' 표시등이 켜짐 (쥐와 드론은 사라지므로 처음 수에서 뺌)
     defeated = TOTAL_ENEMIES - sum(1 for enemy in enemies() if not enemy.is_dead())
     for light in release_lights[:defeated]:
@@ -250,14 +248,13 @@ def update_puzzle(frame_time):
         if clear_time >= CLEAR_DELAY + DOOR_DELAY and not cleared:
             cleared = True
             core_door.open()
-            show_notice(CLEAR_NOTICE)
+            notices.interrupt(*CLEAR_NOTICES)
     for light in release_lights + [barrier_light, button, core_eyes]:
         light.update(frame_time)
     core_door.update(frame_time)
 
 
 def update(frame_time):
-    global notice
     update_puzzle(frame_time)
     update_obstacles()
     # 서 있던 자리에 장애물이 생기면 끼어서 못 움직이므로 밀어냄
@@ -278,10 +275,7 @@ def update(frame_time):
     rats[:] = [armored_rat for armored_rat in rats if armored_rat.alive]
     drones[:] = [drone for drone in drones if drone.alive]
     game_world.hittables = [enemy for enemy in enemies() if not enemy.is_dead()]
-    if notice:
-        notice.update(frame_time)
-        if notice.is_done():
-            notice = None
+    notices.update(frame_time)
     hud.update(frame_time, kai)
     if core_door.is_open() and not leaving and collide(kai.get_bb(), core_entry_bb):
         enter_core_room()
@@ -300,8 +294,7 @@ def draw():
         drone.draw()  # 날아다니므로 바닥의 캐릭터들 위에 그림
     game_world.draw()
     hud.draw(kai.active_elements())
-    if notice:
-        notice.draw()
+    notices.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
