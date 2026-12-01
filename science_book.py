@@ -9,7 +9,8 @@ from science_notes import SCIENCE_PAGES, PAGE_COUNT, PAGE_STAGES
 #
 # parts_all.png: 공책(0,0)-(889,682, 그림자 포함), 오른쪽 위 '과학 노트' 제목 탭(889,0)-(1160,56),
 #   스테이지 탭 1~3: 어두운 탭(888~906) / 밝은 탭(912~936), 세로로 70px씩 (56~266)
-# pages_all.png: 페이지 400x608, 9열 x 2행. 0~7열 No.01~08, 8열 'No.??'(아직 발견하지 못함)
+# pages_all.png: 페이지 400x608, 11열 x 2행. 0~8열 No.01~09, 9열 'No.??'(아직 발견하지 못함),
+#   10열 '- 계속 -'(페이지 수가 홀수라 마지막 쪽의 빈 오른쪽 페이지)
 #   위 행은 왼쪽 페이지(오른쪽 가장자리에 그림자), 아래 행은 오른쪽 페이지(왼쪽 가장자리에 그림자)
 # buttons_all.png: 공책 버튼 64x64 4개(보통/올림/누름/새 페이지 '!'), 닫기 40x40 3개(보통/올림/누름),
 #   왼쪽/오른쪽 화살표 52x32 4개씩(보통/올림/누름/못 누름)
@@ -24,7 +25,8 @@ TAB_DIM_X, TAB_DIM_W = 888, 18
 TAB_LIT_X, TAB_LIT_W = 912, 24
 TAB_TOP, TAB_HEIGHT = 56, 70
 PAGE_W, PAGE_H = 400, 608
-UNKNOWN_PAGE_COL = 8
+UNKNOWN_PAGE_COL = 9
+BLANK_PAGE_COL = 10
 BOOK_BUTTON = (0, 0, 64)        # (left, top, 크기): 4프레임이 가로로
 CLOSE_BUTTON = (0, 64, 40)      # 3프레임
 LEFT_ARROW = (0, 104, 52, 32)   # (left, top, 너비, 높이): 4프레임
@@ -138,7 +140,9 @@ def turn(step):
 
 
 def current_stage():
-    return PAGE_STAGES[spread * 2]
+    # 펼친 쪽의 오른쪽 페이지(없으면 왼쪽)의 스테이지: 2스테이지와 3스테이지가 한 쪽에 같이 있으면 3
+    right = spread * 2 + 1
+    return PAGE_STAGES[right] if right < PAGE_COUNT else PAGE_STAGES[spread * 2]
 
 
 def go_to_stage(stage):
@@ -228,8 +232,9 @@ def draw_book_button():
 
 def draw_page(page, pos, row):
     if page >= PAGE_COUNT:
-        return
-    col = page if page in unlocked else UNKNOWN_PAGE_COL
+        col = BLANK_PAGE_COL
+    else:
+        col = page if page in unlocked else UNKNOWN_PAGE_COL
     draw_clip(pages, col * PAGE_W, row * PAGE_H, PAGE_W, PAGE_H, canvas_box(*pos, PAGE_W, PAGE_H))
 
 
