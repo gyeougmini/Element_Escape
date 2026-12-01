@@ -53,6 +53,10 @@ MODE_MUSIC = {
     'core_mode': 'bgm_final_boss',
 }
 
+# 설정 창에서 바꾸는 전체 소리 크기 (0.0~1.0): 위의 소리별 크기에 곱해짐
+music_volume = 1.0
+sfx_volume = 1.0
+
 sounds = {}        # 이름 -> Wav (불러오지 못했으면 None)
 last_played = {}   # 이름 -> 마지막으로 재생한 시각
 ready = False
@@ -69,11 +73,34 @@ def load(name):
     if name not in sounds:
         try:
             wav = load_wav(SOUND_DIR + name + '.wav')
-            wav.set_volume(VOLUMES.get(name, 80))
+            wav.set_volume(sfx_level(name))
         except Exception:
             wav = None  # 소리를 못 불러와도 게임은 계속
         sounds[name] = wav
     return sounds[name]
+
+
+def sfx_level(name):
+    return int(VOLUMES.get(name, 80) * sfx_volume)
+
+
+def set_sfx_volume(v):
+    """효과음 전체 크기 (0.0~1.0): 이미 불러온 소리에도 바로 적용"""
+    global sfx_volume
+    sfx_volume = max(0.0, min(1.0, v))
+    for name, wav in sounds.items():
+        if wav:
+            wav.set_volume(sfx_level(name))
+
+
+def set_music_volume(v):
+    """배경음악 전체 크기 (0.0~1.0): 지금 나오는 곡에도 바로 적용"""
+    global music_volume
+    music_volume = max(0.0, min(1.0, v))
+    try:
+        Mix_VolumeMusic(int(MUSIC_VOLUME * music_volume))
+    except Exception:
+        pass
 
 
 def play_hurt(target):
@@ -126,7 +153,7 @@ def play_music(name):
             Mix_FadeOutMusic(MUSIC_FADE_OUT_MS)
             return
         music = load_music(SOUND_DIR + name + '.wav')
-        Mix_VolumeMusic(MUSIC_VOLUME)
+        Mix_VolumeMusic(int(MUSIC_VOLUME * music_volume))
         Mix_FadeInMusic(music.music, -1, MUSIC_FADE_IN_MS)
         current_music = music
     except Exception:
