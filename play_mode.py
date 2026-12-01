@@ -2,6 +2,7 @@ from pico2d import *
 
 import game_framework
 import game_world
+import sound
 import storage_mode
 from background import Background
 from box import make_boxes
@@ -183,6 +184,7 @@ def update(frame_time):
         after_notice_time += frame_time
         if after_notice_time >= LIGHTS_OFF_DELAY:
             lights_off = True
+            sound.play('blackout')
             background.set_dark(True)
             gate.set_dark(True)
             kai.stop()
