@@ -24,6 +24,13 @@ IDLE_FPS = 2   # idle 애니메이션 초당 프레임 수
 KAI_SCALE = 1.5
 KAI_SPEED = 200  # 초당 이동 픽셀
 # 탑뷰이므로 몸 전체가 아니라 발 부분만 충돌 박스로 사용
+# 기절: HP가 0이 되면 kai_faint_sheet.png(128x128, 4프레임)를 차례로 보여 주고 마지막 프레임(쓰러져 연기)에서 멈춤
+#   0 맞아서 번쩍 / 1 무릎을 꿇음 / 2 쓰러짐 / 3 쓰러진 채 연기 (kai_death_sheet.png의 배경을 투명하게 뺀 그림)
+FAINT_IMAGE = 'sprite_sheet/sprite_sheet_kai/kai_faint_sheet.png'
+FAINT_FRAME_SIZE = 128
+FAINT_SCALE = 0.72         # 걷기 그림(64px x 1.5배)과 카이 크기가 같아지도록
+FAINT_FRAME_TIMES = (0.3, 0.35, 0.4)  # 0~2번 프레임을 보여 주는 시간, 그 뒤로는 3번 프레임
+FAINT_FOOT_MARGIN = 2      # 프레임 아래쪽 끝에서 그림자 아래쪽 끝까지 (원래 크기 기준)
 FOOT_HALF_WIDTH = 15
 FOOT_HEIGHT = 12
 
@@ -87,6 +94,8 @@ class Kai:
         self.ready_image = load_image('sprite_sheet/sprite_sheet_fire/fire_launch.png')
         self.water_ready_image = load_image(WATER_IMAGE)
         self.electric_ready_image = load_image(ELECTRIC_IMAGE)
+        self.faint_image = load_image(FAINT_IMAGE)
+        self.faint_time = 0.0  # HP가 0이 된 뒤 흐른 시간
         self.x, self.y = x, y
         self.dir_x, self.dir_y = 0, 0
         # 눌려 있는 방향키: 눌림을 못 받은 키의 뗌 신호가 와도 방향이 틀어지지 않도록 직접 기록
@@ -167,7 +176,12 @@ class Kai:
         if collide_any(self.get_bb(), obstacles):
             self.y = old_y
 
+    def is_fainted(self):
+        return self.hp <= 0
+
     def handle_event(self, event):
+        if self.is_fainted():
+            return  # 기절하면 조작할 수 없음
         if event.type == SDL_KEYDOWN and event.key == SDLK_q:
             # 발사 준비 토글: 한 번 더 누르면 취소
             if self.state != 'fire_attack':
@@ -241,6 +255,9 @@ class Kai:
 
     def update(self, frame_time, obstacles):
         self.anim_time += frame_time
+        if self.is_fainted():
+            self.update_faint(frame_time)
+            return
         self.invincible_time = max(0.0, self.invincible_time - frame_time)
         self.energy = min(self.max_energy, self.energy + ENERGY_REGEN * frame_time)
         if self.state == 'fire_attack':
@@ -278,7 +295,29 @@ class Kai:
         # 불 없이(물/전기만) 공격 중인지: 손에 불꽃이 그려진 공격 프레임을 쓰지 않음
         return self.state == 'fire_attack' and not self.fire_ready
 
+    def update_faint(self, frame_time):
+        self.faint_time += frame_time
+        self.dir_x, self.dir_y = 0, 0
+        self.fire_ready = self.water_ready = self.electric_ready = False
+
+    def faint_col(self):
+        t = self.faint_time
+        for col, duration in enumerate(FAINT_FRAME_TIMES):
+            if t < duration:
+                return col
+            t -= duration
+        return len(FAINT_FRAME_TIMES)
+
+    def draw_faint(self):
+        size = FAINT_FRAME_SIZE * FAINT_SCALE
+        center_y = self.foot_y() + size / 2 - FAINT_FOOT_MARGIN * FAINT_SCALE
+        self.faint_image.clip_draw(self.faint_col() * FAINT_FRAME_SIZE, 0, FAINT_FRAME_SIZE, FAINT_FRAME_SIZE,
+                                   self.x, center_y, size, size)
+
     def draw(self):
+        if self.is_fainted():
+            self.draw_faint()
+            return
         if self.is_fireless_attack():
             image, col = self.idle_image, WATER_ATTACK_IDLE_COL
         elif self.state == 'fire_attack':

@@ -51,6 +51,8 @@ MODE_MUSIC = {
     # 스테이지 3: 발전실, 수용액 회로실, 격리 실험실
     'powerroom_mode': 'bgm_stage3', 'circuit_mode': 'bgm_stage3', 'isolation_mode': 'bgm_stage3',
     'core_mode': 'bgm_final_boss',
+    # 엔딩은 타이틀 곡으로 조용히, 게임 오버(감방에 다시 갇힘)는 음악 없이
+    'ending_mode': 'bgm_title',
 }
 
 # 설정 창에서 바꾸는 전체 소리 크기 (0.0~1.0): 위의 소리별 크기에 곱해짐

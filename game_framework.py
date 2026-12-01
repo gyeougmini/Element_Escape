@@ -32,11 +32,17 @@ NORMAL_DAMAGES = {cls: cls.DAMAGE for cls in (Fireball, WaterBall, ElectricBall)
 debug_power = False
 debug_font = None
 
+# 게임 오버: 카이의 HP가 0이 되면 게임을 멈추고 카이가 기절하는 모습을 GAME_OVER_DELAY 동안 보여 준 뒤
+#   다시 감방에 갇힌 화면(captured_mode)으로 넘어가고, 그 화면이 끝나면 타이틀로 돌아감
+GAME_OVER_DELAY = 2.2
+game_over_time = None  # 카이가 기절한 뒤 흐른 시간, 기절하지 않았으면 None
+
 pending_events = []  # 이번 프레임에 모드가 처리할 입력 (take_events로 가져감)
 
 
 def change_mode(mode):
-    global current_mode, mode_changed
+    global current_mode, mode_changed, game_over_time
+    game_over_time = None
     science_book.close_book()
     sound.play_music_for(mode)  # 새 화면의 배경음악 (같은 곡이면 이어서)
     if current_mode:
@@ -99,6 +105,27 @@ def save_and_quit():
 settings_menu.on_save_and_quit = save_and_quit
 
 
+def update_game_over(frame_time):
+    """카이가 기절했는지 보고, 기절했으면 기절 모습만 움직이며 True (게임은 멈춤)"""
+    global game_over_time
+    if not hasattr(current_mode, 'kai'):
+        return False
+    kai = current_mode.kai
+    if game_over_time is None:
+        if not kai.is_fainted():
+            return False
+        game_over_time = 0.0
+        kai.stop()
+        science_book.close_book()
+        settings_menu.is_open = False
+    game_over_time += frame_time
+    kai.update_faint(frame_time)
+    if game_over_time >= GAME_OVER_DELAY and fade_state is None:
+        import captured_mode  # 순환 import를 피해 여기서 불러옴
+        fade_to(captured_mode)
+    return True
+
+
 def is_paused():
     # 과학 노트나 설정 창을 보는 동안 게임은 멈춤
     return science_book.is_open or settings_menu.is_open
@@ -113,6 +140,12 @@ def handle_events():
                 quit()
         return
     pending_events = get_events()
+    if game_over_time is not None:
+        # 기절한 뒤에는 입력을 받지 않음 (창 닫기만 처리)
+        if any(event.type == SDL_QUIT for event in pending_events):
+            quit()
+        pending_events = []
+        return
     if settings_menu.is_open:
         # 설정 창이 열려 있는 동안 게임(또는 타이틀)은 입력을 받지 않음 (창 닫기만 처리)
         pending_events = settings_menu.handle_open_events(pending_events)
@@ -186,7 +219,8 @@ def run(start_mode):
             mode_changed = False
             last_time = get_time()
             frame_time = 0.0
-        if not is_paused():
+        fainting = update_game_over(frame_time)
+        if not is_paused() and not fainting:
             current_mode.update(frame_time)  # 과학 노트나 설정 창을 보는 동안 게임은 멈춤
         settings_menu.update(frame_time)
         clear_canvas()

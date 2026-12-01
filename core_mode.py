@@ -2,13 +2,15 @@ from pico2d import *
 
 import random
 
+import ending_mode
 import game_framework
 import game_world
 from aegis import Aegis
 from aegis_parts import ChainShock
+from alloy_door import AlloyDoor
 from background import Background, WALL
 from circuit_puzzle import Electric
-from collision import draw_bb, push_out_offset
+from collision import collide, draw_bb, push_out_offset
 from dialogue import FONT_PATH
 from drone import Drone
 from hud import ElementHud
@@ -47,6 +49,11 @@ DRAIN_IMAGE_POSITIONS = [(224, 224), (800, 224), (224, 608), (800, 608)]
 SHIELD_DOT_BOXES = [(616 + 14 * i, 102, 626 + 14 * i, 112) for i in range(4)]
 SHIELD_DOT_ON = (64, 200, 215)
 SHIELD_DOT_OFF = (40, 44, 62)
+# 오른쪽 위 합금 출구: AEGIS를 쓰러뜨린 뒤 불로 달구고 전기를 맞히면 플라즈마로 터져 뚫림
+ALLOY_DOOR_BOX = (824, 77, 904, 128)
+# 뚫린 합금 출구 바로 앞: 카이의 발이 여기에 닿으면(문 쪽 벽에 붙으면) 연구소를 탈출 (위쪽 끝 130이 위쪽 벽의 아래쪽 끝)
+EXIT_ENTRY_BOX = (830, 130, 898, 140)
+EXIT_DELAY = 0.8                  # 문이 터지고 연기가 걷혀 나갈 수 있게 되기까지
 KAI_START_IMAGE_POS = (864, 660)  # 시작 위치: 오른쪽 아래 입구 안쪽 발판 (위에서부터의 픽셀 좌표)
 # 보스 HP 바 (화면 위쪽 가운데, 캔버스 좌표)
 BOSS_BAR_WIDTH = 460
@@ -66,7 +73,9 @@ PHASE_NOTICES = {
         ('코어가 이온화된 순간\n불을 맞혀 플라즈마 과부하!', 3.0, 0.2)],
 }
 DEFEAT_NOTICES = [('AEGIS: "계산... 불가..."', 2.2, 0.3),
-                  ('AEGIS를 쓰러뜨렸다!', 2.5, 0.2)]
+                  ('AEGIS를 쓰러뜨렸다!', 2.5, 0.2),
+                  ('합금문을 플라즈마로 터뜨리자\n불로 달군 문에 전기를 쏘자', 3.5, 0.2)]
+DOOR_BLOWN_NOTICES = [('합금문이 뚫렸다!\n밖으로 나가자', 2.5, 0.6)]
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
 boss_font = None
@@ -88,7 +97,9 @@ def to_canvas_box(box):
 
 
 def update_obstacles():
-    game_world.obstacles = background.get_obstacles()
+    # 합금 출구는 위쪽 벽보다 먼저 맞도록 목록 앞에 둠 (터지면 빠짐)
+    door = alloy_door.get_obstacle()
+    game_world.obstacles = ([door] if door else []) + background.get_obstacles()
 
 
 def obstacle_bbs():
@@ -127,6 +138,7 @@ def check_events():
         defeated = True
         notices.show(*DEFEAT_NOTICES)
         shut_down_minions()
+        alloy_door.arm()  # 이제 합금 출구를 플라즈마로 터뜨릴 수 있음
 
 
 def shut_down_minions():
@@ -214,8 +226,13 @@ def draw_boss_bar():
 def init():
     global background, kai, hud, aegis, pedestal_bb, boss_font, drones, rats
     global notices, shield_was_up, defeated
+    global alloy_door, exit_bb, door_notice_shown, leaving
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, CORE_IMAGE, None, CORE_OBSTACLES)
+    alloy_door = AlloyDoor(background, ALLOY_DOOR_BOX)
+    exit_bb = to_canvas_box(EXIT_ENTRY_BOX)
+    door_notice_shown = False
+    leaving = False  # 연구소 밖으로 나가는 중 (페이드 아웃 동안 다시 부르지 않도록)
     pedestal_bb = to_canvas_box(PEDESTAL_BOX)
     drones = []
     rats = []
@@ -265,6 +282,24 @@ def handle_events():
             kai.handle_event(event)
 
 
+def escape_lab():
+    global leaving
+    leaving = True
+    kai.stop()
+    game_framework.fade_to(ending_mode)
+
+
+def update_exit(frame_time):
+    global door_notice_shown
+    alloy_door.update(frame_time)
+    if alloy_door.is_blown() and not door_notice_shown:
+        door_notice_shown = True
+        notices.show(*DOOR_BLOWN_NOTICES)
+    if (alloy_door.is_blown() and alloy_door.blown_time >= EXIT_DELAY and not leaving
+            and collide(kai.get_bb(), exit_bb)):
+        escape_lab()
+
+
 def update(frame_time):
     update_obstacles()
     # 서 있던 자리에 장애물이 생기면 끼어서 못 움직이므로 밀어냄
@@ -291,12 +326,14 @@ def update(frame_time):
     game_world.update(frame_time)
     sweep_rats()
     check_events()
+    update_exit(frame_time)
     notices.update(frame_time)
     hud.update(frame_time, kai)
 
 
 def draw():
     background.draw()
+    alloy_door.draw()
     draw_shield_dots()
     aegis.draw_floor()
     # 발이 위쪽에 있는 것부터 그려서 아래쪽(화면 앞쪽)이 위에 겹치게 함
@@ -313,6 +350,8 @@ def draw():
         for bb in obstacle_bbs():
             draw_bb(bb)
         draw_bb(kai.get_bb())
+        if alloy_door.is_blown():
+            draw_bb(exit_bb)
         draw_bb(aegis.get_hit_bb())
         for pod in aegis.alive_pods():
             draw_bb(pod.get_hit_bb())
