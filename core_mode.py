@@ -93,7 +93,7 @@ class SpawnFlash:
 def update_hittables():
     # 살아 있는 위성 포드, 드론과 코어 (쓰러지면 공격이 지나감)
     game_world.hittables = (aegis.alive_pods() + [drone for drone in drones if not drone.is_dead()]
-                            + ([] if aegis.is_invulnerable() else [aegis]))
+                            + ([] if aegis.is_dead() else [aegis]))
 
 
 def spawn_drones(count):

@@ -59,6 +59,10 @@ STEAM_DAMAGE = 40       # 젖은 채 불, 불타는 채 물에 맞으면 증기 
 SHOCK_DAMAGE = 40       # 젖은 채 전기에 맞으면 감전
 DEATH_TIME = len(DEATH_COLS) / DEATH_FPS
 
+# 페이즈가 바뀔 때: 하얗게 번쩍이며 다음 페이즈 색으로 바뀜. 그동안은 무적이고 하던 패턴이 끊김
+PHASE_CHANGE_COLS = {2: (6, 7), 3: (10, 11)}   # 3행
+PHASE_CHANGE_TIME = 1.4
+
 # 패턴 사이에 쉬는 시간(초): 페이즈가 올라갈수록 짧아짐
 PATTERN_INTERVAL = {1: (2.6, 3.6), 2: (2.2, 3.0), 3: (1.6, 2.4)}
 FIRST_PATTERN_DELAY = 2.0
@@ -135,6 +139,7 @@ class Aegis:
         self.laser_spin = 1         # 1: 반시계, -1: 시계 방향
         self.drone_count = 0        # 방에 있는 드론 수 (core_mode가 매 프레임 알려 줌)
         self.summons = 0            # 아직 core_mode가 가져가지 않은 소환 요청 수
+        self.new_phase = None       # 막 시작된 페이즈 (core_mode가 take_new_phase로 가져가 안내를 띄움)
 
     # ---- 상태 ----
     def is_dead(self):
@@ -150,7 +155,7 @@ class Aegis:
         return self.wet_time > 0
 
     def is_invulnerable(self):
-        return self.is_dead()
+        return self.is_dead() or self.state == 'phase_change'
 
     def is_shielded(self):
         return self.shield.is_up()
@@ -277,8 +282,27 @@ class Aegis:
             return
         for name in ('flash_time', 'wet_time', 'shock_time'):
             setattr(self, name, max(0.0, getattr(self, name) - frame_time))
-        self.phase = self.target_phase()
+        if self.target_phase() > self.phase and self.state != 'phase_change':
+            self.start_phase_change()
         getattr(self, 'update_' + self.state)(frame_time, target)
+
+    # ---- 페이즈 전환 ----
+    def start_phase_change(self):
+        # HP가 한 번에 크게 줄어 페이즈를 건너뛰어도 한 단계씩 바뀜
+        self.phase += 1
+        self.burn_time = self.burn_damage_left = self.wet_time = self.shock_time = 0.0
+        self.set_state('phase_change')
+
+    def update_phase_change(self, frame_time, target):
+        if self.state_time >= PHASE_CHANGE_TIME:
+            self.new_phase = self.phase
+            self.next_pattern_time = FIRST_PATTERN_DELAY
+            self.set_state('idle')
+
+    def take_new_phase(self):
+        """막 시작된 페이즈 번호를 가져감 (없으면 None)"""
+        phase, self.new_phase = self.new_phase, None
+        return phase
 
     # ---- 패턴 ----
     def patterns(self):
@@ -386,6 +410,14 @@ class Aegis:
             return DEATH_ROW, DEATH_COLS[min(int(self.death_time * DEATH_FPS), len(DEATH_COLS) - 1)]
         row = self.phase - 1
         status = int(self.anim_time * STATUS_FPS)
+        if self.state == 'phase_change':
+            # 앞쪽 절반은 번쩍임, 뒤쪽 절반은 다음 페이즈 색으로 바뀌는 중 (깜빡이며 새 페이즈의 모습과 번갈아)
+            first, second = PHASE_CHANGE_COLS[self.phase]
+            if self.state_time < PHASE_CHANGE_TIME / 2:
+                return STATUS_ROW, first
+            if int(self.state_time * 10) % 2 == 0:
+                return STATUS_ROW, second
+            return row, IDLE_COLS[0]
         if self.flash_time > 0:
             return row, HIT_COLS[0 if self.flash_time > FLASH_TIME / 2 else 1]
         if self.shock_time > 0:
