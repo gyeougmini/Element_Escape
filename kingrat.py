@@ -143,6 +143,7 @@ class PoisonNeedle:
 
 
 class KingRat:
+    HURT_SOUND = 'kingrat_hurt'  # 크고 낮은 비명
     image = None
 
     def __init__(self, x, y, room_bounds, pool_box):
@@ -375,7 +376,7 @@ class KingRat:
             angle = base + math.radians((i - (NEEDLE_COUNT - 1) / 2) * NEEDLE_SPREAD)
             dir_x, dir_y = math.cos(angle), math.sin(angle)
             game_world.add(PoisonNeedle(x + dir_x * 30, y + dir_y * 30, dir_x, dir_y, target, self.room_bounds))
-        sound.play('enemy_shot')
+        sound.play('kingrat_spit')  # 독침을 퉤 하고 뱉음
 
     def update_spit(self, frame_time, obstacles, target):
         if self.state_time >= SPIT_TIME:
@@ -498,7 +499,7 @@ class KingRat:
             tx, ty = bb_center(target.get_bb())
             length = math.hypot(tx - x, ty - y)
             if target.on_hit(*(((tx - x) / length, (ty - y) / length) if length else (0, -1)), BURST_DAMAGE):
-                sound.play('enemy_smash')
+                sound.play('kingrat_attack')
 
     def update_shake(self, frame_time, obstacles, target):
         if self.state_time >= SHAKE_TIME:
@@ -520,7 +521,7 @@ class KingRat:
         tx, ty = bb_center(target.get_bb())
         length = math.hypot(tx - x, ty - y)
         if target.on_hit(*(((tx - x) / length, (ty - y) / length) if length else (0, -1)), TOUCH_DAMAGE):
-            sound.play('enemy_bite')
+            sound.play('kingrat_attack')
 
     # ---- 그리기 ----
     def status_offset(self):
