@@ -1,6 +1,7 @@
 from pico2d import *
 
 import game_world
+import sound
 from fire import Fireball, FIREBALL_SIZE, FIREBALL_SHEET_HEIGHT
 
 # water.png: fireball_sheet.png와 같은 배치 (4열 x 8행, 프레임 64x64, 행은 오른쪽부터 반시계 방향으로 45도씩)
@@ -29,6 +30,7 @@ class WaterBall(Fireball):
     def hit_target(self, target):
         self.alive = False
         game_world.add(WaterSplash(self.x, self.y))
+        sound.play('enemy_hit')
         target.on_water_hit(self.dir_x, self.dir_y, self.DAMAGE)
 
     def hit(self, burnable, on_hit):

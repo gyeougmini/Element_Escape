@@ -1,6 +1,7 @@
 from pico2d import *
 
 import game_world
+import sound
 from collision import collide
 from fire import Fireball, OneShotEffect
 
@@ -46,6 +47,7 @@ class ElectricBall(Fireball):
     def hit_target(self, target):
         self.alive = False
         game_world.add(ElectricImpact(self.x, self.y))
+        sound.play('enemy_hit')
         target.on_electric_hit(self.dir_x, self.dir_y, self.DAMAGE)
 
     def hit(self, burnable, on_hit):

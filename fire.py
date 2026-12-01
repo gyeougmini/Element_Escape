@@ -3,6 +3,7 @@ import math
 from pico2d import *
 
 import game_world
+import sound
 from collision import collide
 
 FIREBALL_SPEED = 500     # 초당 이동 픽셀
@@ -82,6 +83,7 @@ class Fireball:
         # 캐릭터(쥐, 워든)에 맞음
         self.alive = False
         game_world.add(FireImpact(self.x, self.y))
+        sound.play('enemy_hit')
         target.on_fireball_hit(self.dir_x, self.dir_y, self.DAMAGE)
 
     def hit(self, burnable, on_hit):
