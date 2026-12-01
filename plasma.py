@@ -4,6 +4,7 @@ import random
 from pico2d import *
 
 import game_world
+import notice
 from circuit_puzzle import Electric
 from electric import LAUNCH_FRAMES
 from fire import FireImpact
@@ -36,6 +37,7 @@ class PlasmaBlast:
     """(x, y)에서 터지는 플라즈마 폭발. 처음 update에서 한 번 피해를 주고, 남은 시간 동안 연출만 보여 줌"""
 
     def __init__(self, x, y):
+        notice.request_science('plasma')  # 처음 일어난 플라즈마 과부하면 과학 노트
         self.x, self.y = x, y
         self.time = 0.0
         self.applied = False
