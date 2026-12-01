@@ -144,6 +144,7 @@ def target_body(target):
 
 
 class Aegis:
+    HURT_SOUND = 'aegis_hurt'  # 지지직 깨지는 디지털 잡음
     image = None
 
     def __init__(self, x, y, pod_positions, drain_positions, room_bounds):

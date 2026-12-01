@@ -56,6 +56,7 @@ def sheet():
 
 
 class SatellitePod:
+    HURT_SOUND = 'drone_hurt'  # 기계 포드: 드론처럼 쇳소리와 전자음
     """AEGIS의 위성 포드 (HP 60): 살아 있는 동안 코어의 보호막을 유지함.
     물에 맞으면 젖어서 합선되고, 젖은 포드에 전기를 맞히면 젖어 있는 포드 전부에 연쇄 감전이 일어나 한꺼번에 부서짐"""
     def __init__(self, x, y, group):
