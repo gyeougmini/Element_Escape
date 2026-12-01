@@ -5,6 +5,7 @@ import random
 import game_framework
 import game_world
 from aegis import Aegis
+from aegis_parts import ChainShock
 from background import Background, WALL
 from circuit_puzzle import Electric
 from collision import draw_bb, push_out_offset
@@ -33,6 +34,9 @@ DRONE_SPAWN_IMAGE_POSITIONS = [(160, 190), (864, 190), (512, 190)]
 DRONE_BOUNDS = (80, 170, 944, 690)   # 드론이 날아다닐 수 있는 범위 (left, top, right, bottom)
 SPAWN_FLASH_TIME = 0.3
 RAT_CHASE_RANGE = 320  # 배수구에서 나온 실험쥐는 AEGIS의 명령을 받아 멀리서도 카이를 쫓음
+# 카이가 물웅덩이에 전기를 쏘면 웅덩이 안과 가장자리 근처(웅덩이를 이 배율로 넓힌 곳)의 실험쥐가 감전됨
+PUDDLE_SWEEP_SCALE = 1.3
+PUDDLE_SWEEP_DAMAGE = 40  # 실험쥐(HP 30)를 한 번에 쓰러뜨림
 AEGIS_IMAGE_POS = (512, 362)      # AEGIS 코어 그림의 가운데: 받침대 위에 떠 있음
 # 위성 포드 4개가 떠 있는 받침대 둘레의 작은 원판 가운데
 POD_IMAGE_POSITIONS = [(352, 288), (672, 288), (352, 544), (672, 544)]
@@ -110,6 +114,23 @@ def spawn_drones(count):
         cx, cy = background.to_canvas_x(x), background.to_canvas_y(y)
         drones.append(Drone(cx, cy, bounds))
         game_world.add(SpawnFlash(cx, cy + 30))
+
+
+def sweep_rats():
+    # 카이가 전기를 쏜 웅덩이마다, 그 근처 실험쥐에게 번개가 이어지며 감전시킴
+    for puddle in aegis.puddles:
+        if not puddle.take_charge():
+            continue
+        for rat in rats:
+            if rat.is_dead():
+                continue
+            left, bottom, right, top = rat.get_bb()
+            x, y = (left + right) / 2, (bottom + top) / 2
+            if puddle.contains(x, y, PUDDLE_SWEEP_SCALE):
+                dx, dy = x - puddle.x, y - puddle.y
+                length = (dx * dx + dy * dy) ** 0.5
+                rat.on_electric_hit(*((dx / length, dy / length) if length else (0, -1)), PUDDLE_SWEEP_DAMAGE)
+                game_world.add(ChainShock([(puddle.x, puddle.y), (rat.x, rat.y)]))
 
 
 def spawn_rats(count):
@@ -223,7 +244,10 @@ def update(frame_time):
     drones[:] = [drone for drone in drones if drone.alive]
     rats[:] = [rat for rat in rats if rat.alive]
     update_hittables()
+    # 물이 고인 웅덩이는 전기 공격에 반응함
+    game_world.electric_targets = [puddle for puddle in aegis.puddles if puddle.has_water()]
     game_world.update(frame_time)
+    sweep_rats()
     hud.update(frame_time, kai)
 
 

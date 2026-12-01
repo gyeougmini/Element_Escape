@@ -192,6 +192,7 @@ WATER_ALPHA = 140
 RIPPLE_COLOR = (170, 220, 245)
 CURRENT_COLOR = (255, 215, 70)
 CURRENT_ALPHA = 170
+PLAYER_SHOCK_TIME = 0.6     # 카이가 웅덩이에 전기를 쏘면 이 시간 동안 전기가 흐름
 
 
 class Puddle:
@@ -204,6 +205,7 @@ class Puddle:
         self.drying = False
         self.current_time = 0.0      # 전기가 흐르는 남은 시간
         self.warning = False         # 곧 AEGIS가 전기를 흘린다는 예고 (가장자리에 스파크가 튐)
+        self.charged = False         # 카이가 쏜 전기가 흘렀는데 아직 core_mode가 가져가지 않음
         self.anim_time = random.uniform(0, 1)
         self.ripples = [(random.uniform(-0.7, 0.7), random.uniform(-0.6, 0.6)) for _ in range(5)]
 
@@ -219,9 +221,10 @@ class Puddle:
     def radii(self):
         return PUDDLE_RADIUS_X * self.level, PUDDLE_RADIUS_Y * self.level
 
-    def contains(self, x, y):
-        """(x, y)가 웅덩이 안인지"""
+    def contains(self, x, y, scale=1.0):
+        """(x, y)가 웅덩이 안인지 (scale: 웅덩이를 이 배율로 넓혀서 봄)"""
         rx, ry = self.radii()
+        rx, ry = rx * scale, ry * scale
         if rx < 1 or ry < 1:
             return False
         return ((x - self.x) / rx) ** 2 + ((y - self.y) / ry) ** 2 <= 1
@@ -237,6 +240,16 @@ class Puddle:
     def electrify(self, duration):
         if self.has_water():
             self.current_time = max(self.current_time, duration)
+
+    def on_electric_hit(self, damage):
+        # 카이의 전기 공격 (electric.py가 game_world.electric_targets에서 찾아 부름)
+        if self.has_water():
+            self.electrify(PLAYER_SHOCK_TIME)
+            self.charged = True
+
+    def take_charge(self):
+        charged, self.charged = self.charged, False
+        return charged
 
     def update(self, frame_time):
         self.anim_time += frame_time
