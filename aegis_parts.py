@@ -252,15 +252,14 @@ class Puddle:
             return
         current = self.is_electrified() and int(self.anim_time * 20) % 2 == 0
         color, alpha = (CURRENT_COLOR, CURRENT_ALPHA) if current else (WATER_COLOR, WATER_ALPHA)
-        # 타원을 가로 줄로 나눠 칠함
-        y = -ry
-        while y < ry:
-            mid = y + PUDDLE_STRIP / 2
+        # 타원을 가로 줄로 나눠 칠함. 줄의 y를 정수 픽셀에 맞춰야 반투명한 줄끼리 겹쳐 진한 선이 생기지 않음
+        # (draw_rectangle은 위아래 끝 줄을 모두 칠하므로 줄 높이에서 1px 뺌)
+        y = int(self.y - ry)
+        while y < self.y + ry:
+            mid = y + PUDDLE_STRIP / 2 - self.y
             half = rx * math.sqrt(max(0.0, 1 - (mid / ry) ** 2))
             if half >= 1:
-                # draw_rectangle은 위아래 끝 줄을 모두 칠하므로 1px 줄여서 줄끼리 겹치지 않게 함
-                draw_rectangle(self.x - half, self.y + y, self.x + half, self.y + y + PUDDLE_STRIP - 1,
-                               *color, alpha, filled=True)
+                draw_rectangle(self.x - half, y, self.x + half, y + PUDDLE_STRIP - 1, *color, alpha, filled=True)
             y += PUDDLE_STRIP
         # 물결: 짧고 밝은 줄이 천천히 흔들림
         for i, (fx, fy) in enumerate(self.ripples):
