@@ -10,7 +10,7 @@ from flame import Flame
 from hud import ElementHud
 from kai import Kai, DIRECTION_ROWS
 from kingrat import KingRat
-from notice import Notice
+from notice import NoticeQueue
 from capsule import PillCapsule, ELECTRIC_CAPSULE
 from sliding_door import SlidingDoor
 
@@ -60,6 +60,14 @@ BOSS_NAME = '킹 랫'
 # 킹 랫이 쓰러지는 연출이 끝나면 오른쪽 위 전기 장치의 유리관이 열려 전기의 초능력 알약이 나옴. 먹으면 안내가 나옴
 ELECTRIC_NOTICE_TEXT = '전기의 초능력을 얻었다!\n전기 공격: R'
 ELECTRIC_NOTICE_HOLD = 2.5
+# 공략 안내: (문구, 보여 주는 시간, 나타나기 전 기다리는 시간). NoticeQueue로 차례로 하나씩 보여 줌
+START_HINTS = [('변이체의 우두머리, 킹 랫!', 2.2, 0.6),
+               ('잠수 뒤 붉은 원으로 덮친다\n원 밖으로 피하자', 3.0, 0.2),
+               ('튀어나와 젖어 있을 때\n불을 쏘면 증기 폭발 (2배)', 3.2, 0.2)]
+FIRE_TILE_HINTS = [('불길은 물로 꺼서\n움직일 자리를 확보하자', 2.5, 0.0)]
+DEFEAT_HINTS = [('킹 랫을 쓰러뜨렸다!\n장치에서 나온 알약을 먹자', 3.0, 0.4)]
+ELECTRIC_HINTS = [('전기는 스위치를 켜고\n젖은 적을 감전시킨다', 3.0, 0.2),
+                  ('발전실 문이 열렸다!\n오른쪽 위 문으로 나가자', 2.5, 0.2)]
 KAI_START_IMAGE_POS = (864, 650)  # 시작 위치: 오른쪽 아래 입구 안쪽 (위에서부터의 픽셀 좌표)
 
 show_bbs = False  # F1로 충돌 박스 표시 토글
@@ -128,9 +136,8 @@ def obstacle_bbs():
 
 
 def eat_electric_pill():
-    global notice
     kai.electric_unlocked = True
-    notice = Notice(ELECTRIC_NOTICE_TEXT, ELECTRIC_NOTICE_HOLD)
+    notices.interrupt((ELECTRIC_NOTICE_TEXT, ELECTRIC_NOTICE_HOLD, 0.0), *ELECTRIC_HINTS)
 
 
 def enter_power_room():
@@ -141,9 +148,21 @@ def enter_power_room():
     game_framework.fade_to(powerroom_mode)
 
 
+def update_hints(frame_time):
+    # 킹 랫이 쓰러지면 알약을 먹으라고 안내함
+    global defeat_hinted
+    if kingrat.is_death_done() and not defeat_hinted:
+        defeat_hinted = True
+        notices.show(*DEFEAT_HINTS)
+    notices.update(frame_time)
+
+
 def init():
-    global background, pool_bb, kai, hud, kingrat, flames, fire_tiles_spawned, power_door, notice, boss_font, capsule
+    global background, pool_bb, kai, hud, kingrat, flames, fire_tiles_spawned, power_door, boss_font, capsule
     global power_entry_bb, leaving
+    global notices, defeat_hinted
+    notices = NoticeQueue(*START_HINTS)
+    defeat_hinted = False
     width, height = get_canvas_width(), get_canvas_height()
     background = Background(width, height, KINGRAT_IMAGE, None, KINGRAT_OBSTACLES)
     pool_bb = to_canvas_box(POOL_BOX)
@@ -153,7 +172,6 @@ def init():
     power_door = SlidingDoor(background, POWER_DOOR_BOX, POWER_DOOR_SEAM_X)
     power_entry_bb = to_canvas_box(POWER_ENTRY_BOX)
     leaving = False  # 발전실로 넘어가는 중 (페이드 아웃 동안 다시 부르지 않도록)
-    notice = None
     capsule = PillCapsule(background, ELECTRIC_CAPSULE)  # 전기의 초능력 알약이 든 장치
     if boss_font is None:
         boss_font = load_font(FONT_PATH, 20)
@@ -193,7 +211,7 @@ def handle_events():
 
 
 def update(frame_time):
-    global fire_tiles_spawned, notice
+    global fire_tiles_spawned
     for flame in flames:
         flame.update(frame_time)
     flames[:] = [flame for flame in flames if flame.alive]  # 다 꺼진 불길은 지움
@@ -201,7 +219,7 @@ def update(frame_time):
     if not fire_tiles_spawned and not kingrat.is_dead() and kingrat.hp <= kingrat.max_hp / 2:
         fire_tiles_spawned = True
         flames.extend(Flame(background, box) for box in FIRE_TILE_BOXES)
-        notice = Notice(FIRE_TILE_NOTICE_TEXT, FIRE_TILE_NOTICE_HOLD)
+        notices.interrupt((FIRE_TILE_NOTICE_TEXT, FIRE_TILE_NOTICE_HOLD, 0.0), *FIRE_TILE_HINTS)
     update_obstacles()
     # 서 있던 자리에 장애물(화재 타일)이 생기면 끼어서 못 움직이므로 밀어냄
     # (물속이나 공중에 있는 킹 랫은 저수조 위에 있어도 되므로 빼고)
@@ -226,11 +244,8 @@ def update(frame_time):
         enter_power_room()
     if capsule.update(frame_time, kai):
         eat_electric_pill()
-    if notice:
-        notice.update(frame_time)
-        if notice.is_done():
-            notice = None
     game_world.update(frame_time)
+    update_hints(frame_time)
     hud.update(frame_time, kai)
 
 
@@ -245,8 +260,7 @@ def draw():
     game_world.draw()
     hud.draw(kai.active_elements())
     draw_boss_bar()
-    if notice:
-        notice.draw()
+    notices.draw()
     if show_bbs:
         for bb in obstacle_bbs():
             draw_bb(bb)
